@@ -749,8 +749,7 @@ void CTheScripts::Init()
 	bForceScriptTick = true;
 	TimeSinceLastScriptTick = 0;
 	TimeStepSinceLastScriptTick = 0.0f;
-	ScriptTimeStep = TimeStepSinceLastScriptTick;
-	TimeStepSinceLastScriptTick = 0.0f;
+	ScriptTimeStep = CTimer::GetDefaultTimeStep();
 	NumScriptDraws = 0;
 	ClearPerFrameFlagLatches();
 #endif
@@ -903,6 +902,8 @@ void CTheScripts::Process()
 		return;
 	}
 	bForceScriptTick = false;
+	ScriptTimeStep = TimeStepSinceLastScriptTick;
+	TimeStepSinceLastScriptTick = 0.0f;
 	float timeStep = TimeSinceLastScriptTick;
 	TimeSinceLastScriptTick = 0;
 	NumScriptDraws = 0;
