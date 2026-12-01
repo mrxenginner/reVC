@@ -291,10 +291,6 @@ public:
 	bool8 m_bIsPaused;
 	bool8 m_bWasPaused;
 	uint32 m_FrameCounter;
-#ifdef FIX_HIGH_FPS_BUGS
-	uint32 m_nLastServiceMs;
-	enum { AUDIO_TICK_MS = 16 };
-#endif
 
 	cAudioManager();
 	~cAudioManager();
