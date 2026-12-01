@@ -51,6 +51,9 @@ cAudioManager::cAudioManager()
 	m_nAudioEntitiesCount = 0;
 	m_FrameCounter = 0;
 	m_bReduceReleasingPriority = FALSE;
+#ifdef FIX_HIGH_FPS_BUGS
+	m_nLastServiceMs = 0;
+#endif
 	m_bTimerJustReset = FALSE;
 	m_nTimer = 0;
 }
@@ -117,6 +120,14 @@ cAudioManager::Terminate()
 void
 cAudioManager::Service()
 {
+#ifdef FIX_HIGH_FPS_BUGS
+	if (m_bIsInitialised && !CTimer::GetIsUserPaused() && !m_bTimerJustReset) {
+		const uint32 now = CTimer::GetTimeInMillisecondsPauseMode();
+		if (m_nLastServiceMs != 0 && now - m_nLastServiceMs < AUDIO_TICK_MS)
+			return;
+		m_nLastServiceMs = now;
+	}
+#endif
 	GenerateIntegerRandomNumberTable();
 	if (m_bTimerJustReset) {
 		ResetAudioLogicTimers(m_nTimer);
@@ -575,6 +586,11 @@ cAudioManager::ServiceSoundEffects()
 		}
 		ClearActiveSamples();
 	}
+#ifdef FIX_HIGH_FPS_BUGS
+	// Prevent audio queues and entity interrogation from running faster than the 30 Hz game tick
+	if (CTimer::GetLogicalFramesPassed() != 0)
+#endif
+	{
 	m_nActiveQueue = m_nActiveQueue == 1 ? 0 : 1;
 #ifdef AUDIO_REVERB
 	if(m_bIsSurround) ProcessReverb();
@@ -591,6 +607,7 @@ cAudioManager::ServiceSoundEffects()
 	AdjustSamplesVolume();
 #endif
 	ProcessActiveQueues();
+	}
 #ifndef AUDIO_MSS
 	SampleManager.Service();
 #endif

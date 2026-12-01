@@ -3,6 +3,9 @@
 #ifdef AUDIO_OAL
 #include "channel.h"
 #include "sampman.h"
+#ifdef FIX_HIGH_FPS_BUGS
+#include "Timer.h"
+#endif
 
 #ifndef _WIN32
 #include <float.h>
@@ -72,6 +75,9 @@ void CChannel::SetDefault()
 	
 	Frequency = MAX_FREQ;
 	bForce2D = bIs2DDefault;
+#ifdef FIX_HIGH_FPS_BUGS
+	m_nStartMs = 0;
+#endif
 }
 
 void CChannel::Reset()
@@ -137,12 +143,18 @@ void CChannel::Start()
 		alBufferiv(alBuffers[id], AL_LOOP_POINTS_SOFT, LoopPoints);
 	alSourcei(alSources[id], AL_BUFFER, alBuffers[id]);
 	alSourcePlay(alSources[id]);
+#ifdef FIX_HIGH_FPS_BUGS
+	m_nStartMs = CTimer::GetTimeInMillisecondsPauseMode();
+#endif
 }
 
 void CChannel::Stop()
 {
 	if ( HasSource() )
 		alSourceStop(alSources[id]);
+#ifdef FIX_HIGH_FPS_BUGS
+	m_nStartMs = 0;
+#endif
 }
 
 bool CChannel::HasSource()
@@ -156,6 +168,13 @@ bool CChannel::IsUsed()
 	{
 		ALint sourceState;
 		alGetSourcei(alSources[id], AL_SOURCE_STATE, &sourceState);
+#ifdef FIX_HIGH_FPS_BUGS
+		// OpenAL Soft can briefly report AL_STOPPED/AL_INITIAL right after alSourcePlay
+		if (sourceState != AL_PLAYING && sourceState != AL_PAUSED && m_nStartMs != 0) {
+			if (CTimer::GetTimeInMillisecondsPauseMode() - m_nStartMs < START_GRACE_MS)
+				return true;
+		}
+#endif
 		return sourceState == AL_PLAYING;
 	}
 	return false;
