@@ -50,6 +50,10 @@
 #include "skeleton.h"
 #include "platform.h"
 #include "crossplatform.h"
+#ifdef FIX_BUGS
+#include "framepacing.h"
+#include "framewait.h"
+#endif
 
 #define MAX_SUBSYSTEMS		(16)
 
@@ -70,6 +74,20 @@ static RwBool useDefault;
 static const RwChar *AppClassName = RWSTRING("Grand theft auto 3");
 
 static psGlobalType PsGlobal;
+
+#ifdef FIX_BUGS
+static RsFramePacer FramePacer;
+
+static bool
+IsFrameReady(int targetFPS)
+{
+	const double remaining = FramePacer.RemainingSeconds(RsFramePacer::CurrentTimeSeconds(), targetFPS);
+	if (remaining <= 0.0)
+		return true;
+	RsWaitForFrameWin32(remaining);
+	return false;
+}
+#endif
 
 
 #define PSGLOBAL(var) (((psGlobalType *)(RsGlobal.ps))->var)
@@ -1225,6 +1243,10 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 			
 			CPad::GetPad(0)->Clear(false);
 			CPad::GetPad(1)->Clear(false);
+#ifdef FIX_BUGS
+			if (!(BOOL)wParam)
+				FramePacer.Reset();
+#endif
 			
 			return 0L;
 		}
@@ -2223,6 +2245,9 @@ WinMain(HINSTANCE instance,
 	while ( TRUE )
 	{
 		RwInitialised = TRUE;
+#ifdef FIX_BUGS
+		FramePacer.Reset();
+#endif
 		
 		/* 
 		* Set the initial mouse position...
@@ -2420,6 +2445,11 @@ WinMain(HINSTANCE instance,
 					
 					case GS_FRONTEND:
 					{
+#ifdef FIX_BUGS
+						if (!IsFrameReady(RsFramePacer::GetTargetFPS(FrontEndMenuManager.m_PrefsFrameLimiter,
+						                                               RsGlobal.maxFPS, true)))
+							break;
+#endif
 						GetWindowPlacement(PSGLOBAL(window), &wp);
 						
 						if (wp.showCmd != SW_SHOWMINIMIZED)
@@ -2486,12 +2516,22 @@ WinMain(HINSTANCE instance,
 					
 					case GS_PLAYING_GAME:
 					{
+#ifdef FIX_BUGS
+						if ( RwInitialised )
+						{
+							const int targetFPS = RsFramePacer::GetTargetFPS(FrontEndMenuManager.m_PrefsFrameLimiter,
+							    RsGlobal.maxFPS, FrontEndMenuManager.m_bMenuActive);
+							if (IsFrameReady(targetFPS))
+								RsEventHandler(rsIDLE, (void *)TRUE);
+						}
+#else
 						float ms = (float)CTimer::GetCurrentTimeInCycles() / (float)CTimer::GetCyclesPerMillisecond();
 						if ( RwInitialised )
 						{
 							if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
 								RsEventHandler(rsIDLE, (void *)TRUE);
 						}
+#endif
 						break;
 					}
 				}
