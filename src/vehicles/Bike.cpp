@@ -1043,8 +1043,13 @@ CBike::ProcessControl(void)
 			float lean;
 			if(m_nWheelsOnGround == 0)
 				lean = -(m_fSteerAngle/DEGTORAD(pHandling->fSteeringLock))*0.5f*GRAVITY*CTimer::GetTimeStep();
-			else
+			else {
 				lean = DotProduct(m_vecMoveSpeed-initialMoveSpeed, m_vecAvgSurfaceRight);
+#ifdef FIX_HIGH_FPS_BUGS
+				// Prevent unscaled wheel contact-speed cancellation from small roll rates from amplifying lean while stopped
+				lean *= Min(initialMoveSpeed.Magnitude2D() / 0.05f, 1.0f);
+#endif
+			}
 			lean /= GRAVITY*Max(CTimer::GetTimeStep(), 0.01f);
 			if(m_wheelStatus[BIKEWHEEL_FRONT] == WHEEL_STATUS_BURST)
 				lean = Clamp(lean, -0.4f*pBikeHandling->fMaxLean, 0.4f*pBikeHandling->fMaxLean);
@@ -1085,12 +1090,17 @@ CBike::ProcessControl(void)
 		float frontWheelPos = colModel->lines[frontLine].p0.z;
 		if(m_aSuspensionSpringRatio[frontLine] > 0.0f)
 			frontWheelPos -= m_aSuspensionSpringRatio[frontLine]*m_aSuspensionSpringLength[frontLine];
-		m_aWheelPosition[BIKEWHEEL_FRONT] += (frontWheelPos - m_aWheelPosition[BIKEWHEEL_FRONT])*0.75f;
+#ifdef FIX_HIGH_FPS_BUGS
+		float wheelLerp = CTimer::ScaleFrameLerp(0.75f);
+#else
+		float wheelLerp = 0.75f;
+#endif
+		m_aWheelPosition[BIKEWHEEL_FRONT] += (frontWheelPos - m_aWheelPosition[BIKEWHEEL_FRONT])*wheelLerp;
 
 		float rearWheelPos = colModel->lines[rearLine].p0.z;
 		if(m_aSuspensionSpringRatio[rearLine] > 0.0f)
 			rearWheelPos -= m_aSuspensionSpringRatio[rearLine]*m_aSuspensionSpringLength[rearLine];
-		m_aWheelPosition[BIKEWHEEL_REAR] += (rearWheelPos - m_aWheelPosition[BIKEWHEEL_REAR])*0.75f;
+		m_aWheelPosition[BIKEWHEEL_REAR] += (rearWheelPos - m_aWheelPosition[BIKEWHEEL_REAR])*wheelLerp;
 
 		for(i = 0; i < 2; i++)
 			m_aWheelState[i] = WheelState[i];
