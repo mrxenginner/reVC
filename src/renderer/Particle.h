@@ -116,6 +116,7 @@ class CContinuousParticleEmitter
 {
 public:
 	static int32 ms_nActive;
+	static bool ms_bInFixedStep;	// code running in its own fixed 30 fps step (boats) already emits once per 30 fps frame
 	CContinuousParticleEmitter(void) { ms_nActive++; }
 	~CContinuousParticleEmitter(void) { ms_nActive--; }
 	static bool IsEmissionFrame(void);

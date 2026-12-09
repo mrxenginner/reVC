@@ -127,6 +127,45 @@ CBoat::GetComponentWorldPosition(int32 component, CVector &pos)
 void
 CBoat::ProcessControl(void)
 {
+#ifdef FIX_HIGH_FPS_BUGS
+	// Boats are tuned for 30 fps steps: buoyancy acts like a stiff damped spring, so explicit integration with small
+	// steps bobs differently, and lots of the logic counts frames (wake points, splashes, AI). Run the boat's control
+	// and forces in fixed 30 fps steps instead. Position/rotation are still integrated every render frame by the
+	// collision pass with the current speeds, so over each 30 fps step the boat moves exactly as much as at 30 fps
+	// while still moving smoothly on screen.
+	static bool bInFixedBoatStep = false;
+	if(!bInFixedBoatStep){
+		static float aStepTime[NUMVEHICLES];
+		static uint32 aLastFrame[NUMVEHICLES];
+		int slot = CPools::GetVehiclePool()->GetJustIndex(this);
+		if(aLastFrame[slot] == CTimer::GetFrameCounter())
+			return;		// already handled this frame (e.g. postponed entities get a second ProcessControl call)
+		aLastFrame[slot] = CTimer::GetFrameCounter();
+
+		aStepTime[slot] += CTimer::GetTimeStep();
+		int numSteps = (int)((aStepTime[slot] + 0.0001f) / CTimer::GetDefaultTimeStep());
+		if(numSteps == 0){
+			// No 30 fps step due. Keep collision records, damage impulse and contact flags from the frames in between
+			// so the next step sees everything that happened during it, like one 30 fps frame would.
+			bIsInSafePosition = false;
+			bWasPostponed = false;
+			return;
+		}
+		float step = Min(numSteps, 3) * CTimer::GetDefaultTimeStep();
+		aStepTime[slot] = Max(aStepTime[slot] - numSteps * CTimer::GetDefaultTimeStep(), 0.0f);
+
+		float frameTimeStep = CTimer::GetTimeStep();
+		CTimer::SetTimeStep(step);
+		bInFixedBoatStep = true;
+		// this step already runs once per 30 fps frame: don't let the global per-frame emission gate drop the splashes
+		CContinuousParticleEmitter::ms_bInFixedStep = true;
+		ProcessControl();
+		CContinuousParticleEmitter::ms_bInFixedStep = false;
+		bInFixedBoatStep = false;
+		CTimer::SetTimeStep(frameTimeStep);
+		return;
+	}
+#endif
 	bool onLand = m_fDamageImpulse > 0.0f && m_vecDamageNormal.z > 0.1f;
 
 	PruneWakeTrail();
