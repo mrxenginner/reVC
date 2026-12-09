@@ -13,6 +13,10 @@
 #include "ZoneCull.h"
 #include "debugmenu.h"
 
+#ifdef FIX_HIGH_FPS_BUGS
+#include <chrono>
+#endif
+
 #ifdef DEBUGMENU
 SETTWEAKPATH("Audio");
 TWEAKBOOLN(AudioManager.m_bIsSurround, "Surround/Reverb");
@@ -130,7 +134,30 @@ cAudioManager::Service()
 		UpdateReflections();
 #endif
 		ServiceSoundEffects();
+#ifdef FIX_HIGH_FPS_BUGS
+		// The radio/music manager counts in calls (retune delay, fade-ins, post-cutscene ramp, m_FrameCounter cadences),
+		// tuned for one call per 30 fps frame, but Service() runs every render frame. Run it at 30 Hz of real time
+		// (a real clock, so menus/loading loops that don't update CTimer keep the music going) and latch the radio
+		// buttons every frame so presses on frames in between aren't lost.
+		MusicManager.LatchRadioInput();
+		{
+			static double lastMusicService = 0.0;
+			static double musicServiceDebt = 0.0;
+			const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+			if (lastMusicService != 0.0)
+				musicServiceDebt = Min(musicServiceDebt + (now - lastMusicService), 2.0 / 30.0);
+			else
+				musicServiceDebt = 1.0 / 30.0;
+			lastMusicService = now;
+			if (musicServiceDebt >= 1.0 / 30.0) {
+				musicServiceDebt -= 1.0 / 30.0;
+				MusicManager.Service();
+				MusicManager.ClearLatchedRadioInput();
+			}
+		}
+#else
 		MusicManager.Service();
+#endif
 	}
 }
 

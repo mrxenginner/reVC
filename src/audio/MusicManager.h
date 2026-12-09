@@ -80,6 +80,10 @@ public:
 
 	void ResetTimers(uint32);
 	void Service();
+#ifdef FIX_HIGH_FPS_BUGS
+	void LatchRadioInput();			// every render frame: remember radio button presses
+	void ClearLatchedRadioInput();	// after each 30 Hz Service()
+#endif
 	void ServiceFrontEndMode();
 	void ServiceGameMode();
 	void ServiceAmbience();
