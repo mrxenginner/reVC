@@ -141,16 +141,16 @@ cAudioManager::Service()
 		// buttons every frame so presses on frames in between aren't lost.
 		MusicManager.LatchRadioInput();
 		{
+			// Run once per audio logical tick, i.e. whenever m_FrameCounter advanced (ServiceSoundEffects), so the
+			// music manager's m_FrameCounter % 4 steps (e.g. stopping the radio when the menu opens) are always hit.
+			// A separate clock drifted out of phase, skipped multiples of 4 and delayed the cut by up to ~1 s.
+			// Fallback on a real clock for loops where the counter doesn't advance (loading screens).
+			static uint32 lastMusicFrame = 0;
 			static double lastMusicService = 0.0;
-			static double musicServiceDebt = 0.0;
 			const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-			if (lastMusicService != 0.0)
-				musicServiceDebt = Min(musicServiceDebt + (now - lastMusicService), 2.0 / 30.0);
-			else
-				musicServiceDebt = 1.0 / 30.0;
-			lastMusicService = now;
-			if (musicServiceDebt >= 1.0 / 30.0) {
-				musicServiceDebt -= 1.0 / 30.0;
+			if (m_FrameCounter != lastMusicFrame || now - lastMusicService > 0.1) {
+				lastMusicFrame = m_FrameCounter;
+				lastMusicService = now;
 				MusicManager.Service();
 				MusicManager.ClearLatchedRadioInput();
 			}
