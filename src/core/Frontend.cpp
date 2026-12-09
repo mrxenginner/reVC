@@ -3506,6 +3506,24 @@ CMenuManager::Process(void)
 }
 
 #ifdef MAP_ENHANCEMENTS
+#ifdef FIX_HIGH_FPS_BUGS
+// step: how many 30 fps frames this zoom represents (1 for a mouse wheel notch, frame time for held keys)
+#define ZOOM_STEP(x, y, in, step) \
+	do { \
+		if(m_fMapSize >= MENU_Y(1000.0f) && in) \
+			break; \
+		float z2 = Pow(in? 1.1f : 1.f/1.1f, step); \
+		m_fMapCenterX += (x - m_fMapCenterX) * (1.0f - z2); \
+		m_fMapCenterY += (y - m_fMapCenterY) * (1.0f - z2); \
+		\
+		if (m_fMapSize <= MENU_Y(MAP_MIN_SIZE) && !in) \
+			break; \
+		\
+		m_fMapSize *= z2; \
+		m_fMapCenterX = Clamp(m_fMapCenterX, SCREEN_WIDTH/2 - (m_fMapSize - MENU_X(MAP_MIN_SIZE)), m_fMapSize - MENU_X(MAP_MIN_SIZE) + SCREEN_WIDTH/2); \
+		m_fMapCenterY = Clamp(m_fMapCenterY, SCREEN_HEIGHT/2 - (m_fMapSize - MENU_Y(MAP_MIN_SIZE)), m_fMapSize - MENU_Y(MAP_MIN_SIZE) + SCREEN_HEIGHT/2); \
+	} while(0)
+#endif
 #define ZOOM(x, y, in) \
 	do { \
 		if(m_fMapSize >= MENU_Y(1000.0f) && in) \
@@ -3532,6 +3550,18 @@ CMenuManager::AdditionalOptionInput(bool &goBack)
 		case MENUPAGE_MAP:
 		{
 			static uint32 lastMapTick = 0;
+#ifdef FIX_HIGH_FPS_BUGS
+			// Held-key zoom and keyboard/pad panning were applied per frame (pan gated at >10 ms), so their speed
+			// followed the menu frame rate. Scale them to 30 fps frames of real time instead.
+			static uint32 lastMapFrame = 0;
+			const uint32 mapNow = CTimer::GetTimeInMillisecondsPauseMode();
+			const float mapFrameStep = Clamp((float)(mapNow - lastMapFrame) / (1000.0f / 30.0f), 0.0f, 3.0f);
+			lastMapFrame = mapNow;
+			const float mapPanStep = Clamp((float)(mapNow - lastMapTick) / (1000.0f / 30.0f), 0.0f, 3.0f);
+#define MAP_PAN(v) ((v) * mapPanStep)
+#else
+#define MAP_PAN(v) (v)
+#endif
 
 			// FIX: All those macros were hardcoded values originally.
 
@@ -3584,14 +3614,24 @@ CMenuManager::AdditionalOptionInput(bool &goBack)
 			if (CPad::GetPad(0)->GetMouseWheelDown() || CPad::GetPad(0)->GetPageDown() || CPad::GetPad(0)->GetRightShoulder2()) {
 				if (CPad::GetPad(0)->GetMouseWheelDown() && m_fMapSize > MENU_X(MAP_SIZE_TO_ALLOW_X_MOVE))
 					ZOOM(mapCrosshair.x, mapCrosshair.y, false);
-				else
+				else if (CPad::GetPad(0)->GetMouseWheelDown())
 					ZOOM(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, false);
+				else
+#ifdef FIX_HIGH_FPS_BUGS
+					ZOOM_STEP(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, false, mapFrameStep);
+#else
+					ZOOM(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, false);
+#endif
 
 			} else if (CPad::GetPad(0)->GetMouseWheelUp() || CPad::GetPad(0)->GetPageUp() || CPad::GetPad(0)->GetRightShoulder1()) {
 				if (CPad::GetPad(0)->GetMouseWheelUp())
 					ZOOM(mapCrosshair.x, mapCrosshair.y, true);
 				else
+#ifdef FIX_HIGH_FPS_BUGS
+					ZOOM_STEP(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, true, mapFrameStep);
+#else
 					ZOOM(SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, true);
+#endif
 			}
 			
 			static bool justResetPointer = false;
@@ -3606,6 +3646,7 @@ CMenuManager::AdditionalOptionInput(bool &goBack)
 
 			} else
 #undef ZOOM
+#undef ZOOM_STEP
 #endif
 
 			{
@@ -3615,7 +3656,7 @@ CMenuManager::AdditionalOptionInput(bool &goBack)
 					CPad::GetPad(0)->GetDPadUp() || CPad::GetPad(0)->GetAnalogueUpDown() < 0) {
 					if (CTimer::GetTimeInMillisecondsPauseMode() - lastMapTick > 10) {
 						if ((m_fMapSize - MENU_Y(MAP_MIN_SIZE)) + SCREEN_HEIGHT/2 > m_fMapCenterY)
-							m_fMapCenterY += MENU_Y(15.f);
+							m_fMapCenterY += MAP_PAN(MENU_Y(15.f));
 						m_bShowMouse = false;
 					}				
 				}
@@ -3624,7 +3665,7 @@ CMenuManager::AdditionalOptionInput(bool &goBack)
 					CPad::GetPad(0)->GetDPadDown() || CPad::GetPad(0)->GetAnalogueUpDown() > 0) {
 					if (CTimer::GetTimeInMillisecondsPauseMode() - lastMapTick > 10) {
 						if (SCREEN_HEIGHT/2 - (m_fMapSize - MENU_Y(MAP_MIN_SIZE)) < m_fMapCenterY)
-							m_fMapCenterY -= MENU_Y(15.f);
+							m_fMapCenterY -= MAP_PAN(MENU_Y(15.f));
 						m_bShowMouse = false;
 					}				
 				}
@@ -3633,7 +3674,7 @@ CMenuManager::AdditionalOptionInput(bool &goBack)
 					CPad::GetPad(0)->GetDPadLeft() || CPad::GetPad(0)->GetAnalogueLeftRight() < 0) {
 					if (CTimer::GetTimeInMillisecondsPauseMode() - lastMapTick > 10) {
 						if (m_fMapSize > MENU_X(MAP_SIZE_TO_ALLOW_X_MOVE) && m_fMapSize - MENU_X(MAP_MIN_SIZE) + SCREEN_WIDTH/2 > m_fMapCenterX)
-							m_fMapCenterX += MENU_X(15.f);
+							m_fMapCenterX += MAP_PAN(MENU_X(15.f));
 						m_bShowMouse = false;
 					}				
 				}
@@ -3652,7 +3693,7 @@ CMenuManager::AdditionalOptionInput(bool &goBack)
 					CPad::GetPad(0)->GetDPadRight() || CPad::GetPad(0)->GetAnalogueLeftRight() > 0) {
 					if (CTimer::GetTimeInMillisecondsPauseMode() - lastMapTick > 10) {
 						if (m_fMapSize > MENU_X(MAP_SIZE_TO_ALLOW_X_MOVE) && SCREEN_WIDTH/2 - (m_fMapSize - MENU_X(MAP_MIN_SIZE)) < m_fMapCenterX)
-							m_fMapCenterX -= MENU_X(15.f);
+							m_fMapCenterX -= MAP_PAN(MENU_X(15.f));
 						m_bShowMouse = false;
 					}				
 				}
@@ -3661,6 +3702,7 @@ CMenuManager::AdditionalOptionInput(bool &goBack)
 
 			if (CTimer::GetTimeInMillisecondsPauseMode() - lastMapTick > 10)
 				lastMapTick = CTimer::GetTimeInMillisecondsPauseMode();
+#undef MAP_PAN
 
 #ifndef MAP_ENHANCEMENTS
 			if (CPad::GetPad(0)->GetLeftMouseJustUp())

@@ -20,10 +20,13 @@ public:
 
 	static int GetTargetFPS(bool limiterEnabled, int maxFPS, bool menuActive)
 	{
+		// The menu used to be capped at 60 FPS, which judders on 120/144 Hz displays (each frame held for 2 or 3
+		// refreshes). Run it at the same target as gameplay; the map's per-frame zoom/pan is scaled by frame time
+		// in CMenuManager::AdditionalOptionInput so it keeps the 30 fps speed.
+		(void)menuActive;
 		if (!limiterEnabled)
-			return menuActive ? 60 : 0;
-		const int limit = SanitizeLimit(maxFPS);
-		return menuActive && limit > 60 ? 60 : limit;
+			return 0;
+		return SanitizeLimit(maxFPS);
 	}
 
 	static double CurrentTimeSeconds()
