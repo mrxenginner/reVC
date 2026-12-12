@@ -44,6 +44,7 @@ long _dwOperatingSystemVersion;
 #include "DMAudio.h"
 #include "ControllerConfig.h"
 #include "Frontend.h"
+#include "framepacing.h"
 #include "Game.h"
 #include "PCSave.h"
 #include "MemoryCard.h"
@@ -1927,6 +1928,38 @@ SleepMilliseconds(double ms)
 	nanosleep(&ts, nil);
 #endif
 }
+
+// refresh rate of the monitor the game is on (fullscreen: its own; windowed: the primary one), checked once a second
+static int
+GetDisplayRefreshHz(void)
+{
+	static int refreshHz = 0;
+	static double lastCheck = -2000.0;
+	double now = FrameLimiterTime();
+	if (now - lastCheck > 1000.0) {
+		lastCheck = now;
+		GLFWmonitor *monitor = PSGLOBAL(window) ? glfwGetWindowMonitor(PSGLOBAL(window)) : nil;
+		if (monitor == nil)
+			monitor = glfwGetPrimaryMonitor();
+		const GLFWvidmode *mode = monitor ? glfwGetVideoMode(monitor) : nil;
+		if (mode && mode->refreshRate > 1)
+			refreshHz = mode->refreshRate;
+	}
+	return refreshHz;
+}
+
+// how long the limiter waits before a frame; psCameraShowRaster decides when vsync is on
+static RsFramePacer::Limit
+GetFrameLimit(void)
+{
+#ifdef LEGACY_MENU_OPTIONS
+	const bool vsync = FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive;
+#else
+	const bool vsync = FrontEndMenuManager.m_PrefsFrameLimiter || FrontEndMenuManager.m_bMenuActive;
+#endif
+	return RsFramePacer::GetLimit(FrontEndMenuManager.m_PrefsFrameLimiter, RsGlobal.maxFPS,
+	                                  FrontEndMenuManager.m_bMenuActive, vsync, GetDisplayRefreshHz());
+}
 #endif
 
 void
@@ -2413,20 +2446,31 @@ main(int argc, char *argv[])
 						// schedule, so the frame rate averages exactly the limit.
 						if ( RwInitialised )
 						{
-							if (!FrontEndMenuManager.m_PrefsFrameLimiter) {
+							const RsFramePacer::Limit limit = GetFrameLimit();
+							const double period = limit.seconds * 1000.0;
+							static double nextFrameTime = 0.0;
+							static double lastFrameEnd = 0.0;
+							double now = FrameLimiterTime();
+							bool ready;
+							if (period <= 0.0)
+								ready = true;
+							else if (limit.fromFrameEnd)
+								// vsync: whole refreshes, counted from when vsync released the previous frame
+								ready = now - lastFrameEnd >= period || now < lastFrameEnd;
+							else if (now >= nextFrameTime) {
+								// fell behind (loading, a slow frame): start the schedule again from now
+								nextFrameTime = now - nextFrameTime > period ? now + period : nextFrameTime + period;
+								ready = true;
+							} else
+								ready = false;
+							if (ready) {
 								RsEventHandler(rsIDLE, (void *)TRUE);
+								lastFrameEnd = FrameLimiterTime();
 							} else {
-								static double nextFrameTime = 0.0;
-								double period = 1000.0 / Max(1, RsGlobal.maxFPS);
-								double now = FrameLimiterTime();
-								if (now >= nextFrameTime) {
-									// fell behind (loading, a slow frame): start the schedule again from now
-									nextFrameTime = now - nextFrameTime > period ? now + period : nextFrameTime + period;
-									RsEventHandler(rsIDLE, (void *)TRUE);
-								} else if (nextFrameTime - now > 2.0) {
-									// don't spin the whole wait
-									SleepMilliseconds(nextFrameTime - now - 1.5);
-								}
+								double wait = limit.fromFrameEnd ? lastFrameEnd + period - now : nextFrameTime - now;
+								// don't spin the whole wait
+								if (wait > 2.0)
+									SleepMilliseconds(wait - 1.5);
 							}
 						}
 #else

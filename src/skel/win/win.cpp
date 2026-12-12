@@ -79,9 +79,9 @@ static psGlobalType PsGlobal;
 static RsFramePacer FramePacer;
 
 static bool
-IsFrameReady(int targetFPS)
+IsFrameReady(const RsFramePacer::Limit &limit)
 {
-	const double remaining = FramePacer.RemainingSeconds(RsFramePacer::CurrentTimeSeconds(), targetFPS);
+	const double remaining = FramePacer.RemainingSeconds(RsFramePacer::CurrentTimeSeconds(), limit);
 	if (remaining <= 0.0)
 		return true;
 	RsWaitForFrameWin32(remaining);
@@ -111,6 +111,42 @@ IsFrameReady(int targetFPS)
 #include "PCSave.h"
 #include "AnimViewer.h"
 #include "MemoryMgr.h"
+#ifdef FIX_BUGS
+// refresh rate of the monitor the window is on, checked once a second (the window can move or the mode change)
+static int
+GetDisplayRefreshHz(void)
+{
+	static int refreshHz = 0;
+	static DWORD lastCheck = 0;
+	DWORD now = GetTickCount();
+	if (refreshHz == 0 || now - lastCheck > 1000) {
+		lastCheck = now;
+		MONITORINFOEX info;
+		info.cbSize = sizeof(info);
+		DEVMODE mode;
+		mode.dmSize = sizeof(mode);
+		mode.dmDriverExtra = 0;
+		HMONITOR monitor = MonitorFromWindow(PsGlobal.window, MONITOR_DEFAULTTOPRIMARY);
+		if (GetMonitorInfo(monitor, &info) && EnumDisplaySettings(info.szDevice, ENUM_CURRENT_SETTINGS, &mode) &&
+		    mode.dmDisplayFrequency > 1)
+			refreshHz = (int)mode.dmDisplayFrequency;
+	}
+	return refreshHz;
+}
+
+// how long the limiter waits before a frame; psCameraShowRaster decides when vsync is on
+static RsFramePacer::Limit
+GetFrameLimit(void)
+{
+#ifdef LEGACY_MENU_OPTIONS
+	const bool vsync = FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive;
+#else
+	const bool vsync = FrontEndMenuManager.m_PrefsFrameLimiter || FrontEndMenuManager.m_bMenuActive;
+#endif
+	return RsFramePacer::GetLimit(FrontEndMenuManager.m_PrefsFrameLimiter, RsGlobal.maxFPS,
+	                                  FrontEndMenuManager.m_bMenuActive, vsync, GetDisplayRefreshHz());
+}
+#endif
 
 #ifdef PS2_MENU
 #include "MemoryCard.h"
@@ -2446,14 +2482,16 @@ WinMain(HINSTANCE instance,
 					case GS_FRONTEND:
 					{
 #ifdef FIX_BUGS
-						if (!IsFrameReady(RsFramePacer::GetTargetFPS(FrontEndMenuManager.m_PrefsFrameLimiter,
-						                                               RsGlobal.maxFPS, true)))
+						if (!IsFrameReady(GetFrameLimit()))
 							break;
 #endif
 						GetWindowPlacement(PSGLOBAL(window), &wp);
 						
 						if (wp.showCmd != SW_SHOWMINIMIZED)
 							RsEventHandler(rsFRONTENDIDLE, nil);
+#ifdef FIX_BUGS
+						FramePacer.FrameShown(RsFramePacer::CurrentTimeSeconds());
+#endif
 
 #ifdef PS2_MENU
 						if ( !FrontEndMenuManager.m_bMenuActive || TheMemoryCard.m_bWantToLoad )
@@ -2519,10 +2557,10 @@ WinMain(HINSTANCE instance,
 #ifdef FIX_BUGS
 						if ( RwInitialised )
 						{
-							const int targetFPS = RsFramePacer::GetTargetFPS(FrontEndMenuManager.m_PrefsFrameLimiter,
-							    RsGlobal.maxFPS, FrontEndMenuManager.m_bMenuActive);
-							if (IsFrameReady(targetFPS))
+							if (IsFrameReady(GetFrameLimit())) {
 								RsEventHandler(rsIDLE, (void *)TRUE);
+								FramePacer.FrameShown(RsFramePacer::CurrentTimeSeconds());
+							}
 						}
 #else
 						float ms = (float)CTimer::GetCurrentTimeInCycles() / (float)CTimer::GetCyclesPerMillisecond();
