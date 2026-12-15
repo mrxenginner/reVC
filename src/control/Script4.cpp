@@ -488,7 +488,7 @@ int8 CRunningScript::ProcessCommands800To899(int32 command)
 			RADTODEG(Atan2(-pObject->GetForward().x, pObject->GetForward().y)));
 		float headingTarget = *(float*)&ScriptParams[1];
 #ifdef FIX_BUGS
-		float rotateBy = *(float*)&ScriptParams[2] * CTimer::GetTimeStepFix();
+		float rotateBy = *(float*)&ScriptParams[2] * SCRIPT_TIMESTEP_FIX;
 #else
 		float rotateBy = *(float*)&ScriptParams[2];
 #endif
@@ -547,7 +547,7 @@ int8 CRunningScript::ProcessCommands800To899(int32 command)
 		// assuming the slide will take exactly one frame, which is true
 		// only without accounting time step (which is a bug)
 		if (!IsSlideObjectUsedWrongByScript(posTarget, slideBy))
-			slideBy *= CTimer::GetTimeStepFix();
+			slideBy *= SCRIPT_TIMESTEP_FIX;
 #endif
 		if (posTarget == pos) { // using direct comparasion here is fine
 			UpdateCompareFlag(true);
@@ -555,15 +555,21 @@ int8 CRunningScript::ProcessCommands800To899(int32 command)
 		}
 		CVector posDiff = pos - posTarget;
 		CVector newPosition;
-		if (posDiff.x < 0)
+		if (slideBy.x == 0.0f)
+			newPosition.x = posTarget.x;
+		else if (posDiff.x < 0)
 			newPosition.x = -posDiff.x < slideBy.x ? posTarget.x : pos.x + slideBy.x;
 		else
 			newPosition.x = posDiff.x < slideBy.x ? posTarget.x : pos.x - slideBy.x;
-		if (posDiff.y < 0)
+		if (slideBy.y == 0.0f)
+			newPosition.y = posTarget.y;
+		else if (posDiff.y < 0)
 			newPosition.y = -posDiff.y < slideBy.y ? posTarget.y : pos.y + slideBy.y;
 		else
 			newPosition.y = posDiff.y < slideBy.y ? posTarget.y : pos.y - slideBy.y;
-		if (posDiff.z < 0)
+		if (slideBy.z == 0.0f)
+			newPosition.z = posTarget.z;
+		else if (posDiff.z < 0)
 			newPosition.z = -posDiff.z < slideBy.z ? posTarget.z : pos.z + slideBy.z;
 		else
 			newPosition.z = posDiff.z < slideBy.z ? posTarget.z : pos.z - slideBy.z;
@@ -1517,7 +1523,7 @@ int8 CRunningScript::ProcessCommands900To999(int32 command)
 		CVector pos = *(CVector*)&ScriptParams[0];
 		if (pos.z <= MAP_Z_LOW_LIMIT)
 			pos.z = CWorld::FindGroundZForCoord(pos.x, pos.y);
-		C3dMarkers::PlaceMarkerSet((uintptr)this + m_nIp, MARKERTYPE_CYLINDER, pos, *(float*)&ScriptParams[3],
+		SCRIPT_DRAW(C3dMarkers, PlaceMarkerSet)((uintptr)this + m_nIp, MARKERTYPE_CYLINDER, pos, *(float*)&ScriptParams[3],
 			SPHERE_MARKER_R, SPHERE_MARKER_G, SPHERE_MARKER_B, SPHERE_MARKER_A,
 			SPHERE_MARKER_PULSE_PERIOD, SPHERE_MARKER_PULSE_FRACTION, 0);
 		return 0;

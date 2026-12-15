@@ -22,6 +22,10 @@ class CChannel
 	float  Position[3];
 	float  Distances[2];
 	ALint  LoopPoints[2];
+#ifdef FIX_HIGH_FPS_BUGS
+	uint32 m_nStartMs;
+	enum { START_GRACE_MS = 50 };
+#endif
 public:
 	static void InitChannels();
 	static void DestroyChannels();

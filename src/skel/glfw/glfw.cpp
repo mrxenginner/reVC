@@ -44,6 +44,7 @@ long _dwOperatingSystemVersion;
 #include "DMAudio.h"
 #include "ControllerConfig.h"
 #include "Frontend.h"
+#include "framepacing.h"
 #include "Game.h"
 #include "PCSave.h"
 #include "MemoryCard.h"
@@ -1898,6 +1899,69 @@ cursorCB(GLFWwindow* window, double xpos, double ypos) {
 	FrontEndMenuManager.m_nMouseTempPosY = ypos * ((double)RsGlobal.maximumHeight / winh);
 }
 
+#ifdef FIX_BUGS
+// milliseconds with sub-millisecond precision, for the frame limiter
+static double
+FrameLimiterTime(void)
+{
+#ifdef _WIN32
+	static LARGE_INTEGER freq;
+	LARGE_INTEGER counter;
+	if (freq.QuadPart == 0)
+		QueryPerformanceFrequency(&freq);
+	QueryPerformanceCounter(&counter);
+	return (double)counter.QuadPart * 1000.0 / (double)freq.QuadPart;
+#else
+	return psTimer();
+#endif
+}
+
+static void
+SleepMilliseconds(double ms)
+{
+#ifdef _WIN32
+	Sleep((DWORD)ms);
+#else
+	struct timespec ts;
+	ts.tv_sec = (time_t)(ms / 1000.0);
+	ts.tv_nsec = (long)((ms - ts.tv_sec * 1000.0) * 1000000.0);
+	nanosleep(&ts, nil);
+#endif
+}
+
+// refresh rate of the monitor the game is on (fullscreen: its own; windowed: the primary one), checked once a second
+static int
+GetDisplayRefreshHz(void)
+{
+	static int refreshHz = 0;
+	static double lastCheck = -2000.0;
+	double now = FrameLimiterTime();
+	if (now - lastCheck > 1000.0) {
+		lastCheck = now;
+		GLFWmonitor *monitor = PSGLOBAL(window) ? glfwGetWindowMonitor(PSGLOBAL(window)) : nil;
+		if (monitor == nil)
+			monitor = glfwGetPrimaryMonitor();
+		const GLFWvidmode *mode = monitor ? glfwGetVideoMode(monitor) : nil;
+		if (mode && mode->refreshRate > 1)
+			refreshHz = mode->refreshRate;
+	}
+	return refreshHz;
+}
+
+// how long the limiter waits before a frame; psCameraShowRaster decides when vsync is on
+static RsFramePacer::Limit
+GetFrameLimit(void)
+{
+#ifdef LEGACY_MENU_OPTIONS
+	const bool vsync = FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive;
+#else
+	const bool vsync = FrontEndMenuManager.m_PrefsFrameLimiter || FrontEndMenuManager.m_bMenuActive;
+#endif
+	return RsFramePacer::GetLimit(FrontEndMenuManager.m_PrefsFrameLimiter, RsGlobal.maxFPS,
+	                                  FrontEndMenuManager.m_bMenuActive, vsync, GetDisplayRefreshHz());
+}
+#endif
+
 void
 cursorEnterCB(GLFWwindow* window, int entered) {
 	PSGLOBAL(cursorIsInWindow) = !!entered;
@@ -2376,12 +2440,47 @@ main(int argc, char *argv[])
 					
 					case GS_PLAYING_GAME:
 					{
+#ifdef FIX_BUGS
+						// The cycle counter is in whole milliseconds outside of Windows, so frames were only started
+						// on the next whole millisecond (120 fps gave 111). Use a precise clock and a fixed
+						// schedule, so the frame rate averages exactly the limit.
+						if ( RwInitialised )
+						{
+							const RsFramePacer::Limit limit = GetFrameLimit();
+							const double period = limit.seconds * 1000.0;
+							static double nextFrameTime = 0.0;
+							static double lastFrameEnd = 0.0;
+							double now = FrameLimiterTime();
+							bool ready;
+							if (period <= 0.0)
+								ready = true;
+							else if (limit.fromFrameEnd)
+								// vsync: whole refreshes, counted from when vsync released the previous frame
+								ready = now - lastFrameEnd >= period || now < lastFrameEnd;
+							else if (now >= nextFrameTime) {
+								// fell behind (loading, a slow frame): start the schedule again from now
+								nextFrameTime = now - nextFrameTime > period ? now + period : nextFrameTime + period;
+								ready = true;
+							} else
+								ready = false;
+							if (ready) {
+								RsEventHandler(rsIDLE, (void *)TRUE);
+								lastFrameEnd = FrameLimiterTime();
+							} else {
+								double wait = limit.fromFrameEnd ? lastFrameEnd + period - now : nextFrameTime - now;
+								// don't spin the whole wait
+								if (wait > 2.0)
+									SleepMilliseconds(wait - 1.5);
+							}
+						}
+#else
 						float ms = (float)CTimer::GetCurrentTimeInCycles() / (float)CTimer::GetCyclesPerMillisecond();
 						if ( RwInitialised )
 						{
 							if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
 								RsEventHandler(rsIDLE, (void *)TRUE);
 						}
+#endif
 						break;
 					}
 				}

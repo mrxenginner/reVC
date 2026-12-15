@@ -863,6 +863,16 @@ void CParticle::AddParticlesAlongLine(tParticleType type, CVector const &vecStar
 	}
 }
 
+#ifdef FIX_HIGH_FPS_BUGS
+int32 CContinuousParticleEmitter::ms_nActive;
+bool CContinuousParticleEmitter::ms_bInFixedStep;
+
+bool CContinuousParticleEmitter::IsEmissionFrame(void)
+{
+	return ms_nActive <= 0 || ms_bInFixedStep || CTimer::GetSimFramesPassed() != 0;
+}
+#endif
+
 CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVector const &vecDir, CEntity *pEntity, float fSize, int32 nRotationSpeed, int32 nRotation, int32 nCurFrame, int32 nLifeSpan)
 {
 	CRGBA color(0, 0, 0, 0);
@@ -873,6 +883,11 @@ CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVe
 {
 	if ( CTimer::GetIsPaused() )
 		return nil;
+
+#ifdef FIX_HIGH_FPS_BUGS
+	if ( !CContinuousParticleEmitter::IsEmissionFrame() )
+		return nil;
+#endif
 
 	if ( ( type == PARTICLE_ENGINE_SMOKE
 		|| type == PARTICLE_ENGINE_SMOKE2
@@ -1135,6 +1150,13 @@ void CParticle::Update()
 	float fFricDeccel95 = pow(0.95f, CTimer::GetTimeStep());
 	float fFricDeccel96 = pow(0.96f, CTimer::GetTimeStep());
 	float fFricDeccel99 = pow(0.99f, CTimer::GetTimeStep());
+#ifdef FIX_HIGH_FPS_BUGS
+	// Size growth, fades, rotation and animation below were stepped once per frame, tuned for 30 fps, so particles grew,
+	// faded, spun and animated ~5x faster at 144 FPS (boat splashes sank and vanished before reaching the stern).
+	// Integer counters advance by 30 fps frames of game time, float growth is scaled by the time step.
+	const int32 nParticleFrames = CTimer::GetSimFramesPassed();
+	const float fParticleStep = CTimer::GetTimeStepFix();
+#endif
 	
 	CParticleObject::UpdateAll();
 	
@@ -1203,8 +1225,14 @@ void CParticle::Update()
 						{
 							if ( vecMoveStep.Magnitude() > 0.4f && vecMoveStep.Magnitude() < 0.8f )
 							{
+#ifdef FIX_HIGH_FPS_BUGS
+								// the average speed is per 30 fps frame
+								vecMoveStep.x += TheCamera.m_CameraAverageSpeed * 1.5f * CTimer::GetTimeStepFix();
+								vecMoveStep.y += TheCamera.m_CameraAverageSpeed * 1.5f * CTimer::GetTimeStepFix();
+#else
 								vecMoveStep.x += TheCamera.m_CameraAverageSpeed * 1.5f;
 								vecMoveStep.y += TheCamera.m_CameraAverageSpeed * 1.5f;
+#endif
 							}
 							else if ( vecMoveStep.Magnitude() != 0.0f )
 							{
@@ -1262,12 +1290,14 @@ void CParticle::Update()
 			
 			if ( psystem->m_Type == PARTICLE_FIREBALL )
 			{
+				CONTINUOUS_PARTICLE_EMITTER;
 				  AddParticle(PARTICLE_HEATHAZE, particle->m_vecPosition, CVector(0.0f, 0.0f, 0.0f),
 					nil, particle->m_fSize * 5.0f);
 			}
 			
 			if ( psystem->m_Type == PARTICLE_GUNSMOKE2 )
 			{
+				CONTINUOUS_PARTICLE_EMITTER;
 				if ( CTimer::GetFrameCounter() & 10 )
 				{
 #ifdef FIX_BUGS
@@ -1421,18 +1451,36 @@ void CParticle::Update()
 					
 					if ( psystem->m_Type == PARTICLE_EXHAUST_FUMES || psystem->m_Type == PARTICLE_ENGINE_STEAM )
 						speed *= 2.0f;
+#ifdef FIX_HIGH_FPS_BUGS
+					// speed is the distance moved this frame; the formula wants the distance of a 30 fps frame
+					if ( fParticleStep > 0.0f )
+						speed /= fParticleStep;
+#endif
 					
 					if ( ( psystem->m_Type == PARTICLE_BOAT_SPLASH || psystem->m_Type == PARTICLE_CAR_SPLASH )
 							&& particle->m_fSize > 1.2f )
 					{
+#ifdef FIX_HIGH_FPS_BUGS
+						size = particle->m_fSize - (1.0f + speed) * particle->m_fExpansionRate * fParticleStep;
+						particle->m_vecVelocity.z -= 0.15f * fParticleStep;
+#else
 						size = particle->m_fSize - (1.0f + speed) * particle->m_fExpansionRate;
 						particle->m_vecVelocity.z -= 0.15f;
+#endif
 					}
 					else
+#ifdef FIX_HIGH_FPS_BUGS
+						size = particle->m_fSize + (1.0f + speed) * particle->m_fExpansionRate * fParticleStep;
+#else
 						size = particle->m_fSize + (1.0f + speed) * particle->m_fExpansionRate;
+#endif
 				}
 				else
+#ifdef FIX_HIGH_FPS_BUGS
+					size = particle->m_fSize + particle->m_fExpansionRate * fParticleStep;
+#else
 					size = particle->m_fSize + particle->m_fExpansionRate;
+#endif
 				
 				if ( psystem->m_Type == PARTICLE_WATERDROP )
 					size = (size - Abs(vecMoveStep.x) * 0.000150000007f) + (Abs(vecMoveStep.z) * 0.0500000007f); //TODO:
@@ -1703,14 +1751,20 @@ void CParticle::Update()
 
 			if ( particle->m_nFadeToBlackTimer != 0 )
 			{
-				particle->m_nColorIntensity = Clamp(particle->m_nColorIntensity - particle->m_nFadeToBlackTimer,
-														0, 255);
+#ifdef FIX_HIGH_FPS_BUGS
+				particle->m_nColorIntensity = Clamp(particle->m_nColorIntensity - particle->m_nFadeToBlackTimer * nParticleFrames, 0, 255);
+#else
+				particle->m_nColorIntensity = Clamp(particle->m_nColorIntensity - particle->m_nFadeToBlackTimer, 0, 255);
+#endif
 			}
 
 			if ( particle->m_nFadeAlphaTimer != 0 )
 			{
-				particle->m_nAlpha = Clamp(particle->m_nAlpha - particle->m_nFadeAlphaTimer,
-														0, 255);
+#ifdef FIX_HIGH_FPS_BUGS
+				particle->m_nAlpha = Clamp(particle->m_nAlpha - particle->m_nFadeAlphaTimer * nParticleFrames, 0, 255);
+#else
+				particle->m_nAlpha = Clamp(particle->m_nAlpha - particle->m_nFadeAlphaTimer, 0, 255);
+#endif
 				if ( particle->m_nAlpha == 0 )
 				{
 					bRemoveParticle = true;
@@ -1726,7 +1780,11 @@ void CParticle::Update()
 					particle->m_nCurrentZRotation += psystem->m_nZRotationAngleChangeAmount;
 				}
 				else
+#ifdef FIX_HIGH_FPS_BUGS
+					particle->m_nZRotationTimer += nParticleFrames;
+#else
 					++particle->m_nZRotationTimer;
+#endif
 			}
 			
 			if ( psystem->m_fZRadiusChangeAmount != 0.0f )
@@ -1737,7 +1795,11 @@ void CParticle::Update()
 					particle->m_fCurrentZRadius += psystem->m_fZRadiusChangeAmount;
 				}
 				else
+#ifdef FIX_HIGH_FPS_BUGS
+					particle->m_nZRadiusTimer += nParticleFrames;
+#else
 					++particle->m_nZRadiusTimer;
+#endif
 			}
 
 			if ( psystem->m_nAnimationSpeed != 0 )
@@ -1755,12 +1817,20 @@ void CParticle::Update()
 					}	
 				}
 				else
+#ifdef FIX_HIGH_FPS_BUGS
+					particle->m_nAnimationSpeedTimer += nParticleFrames;
+#else
 					++particle->m_nAnimationSpeedTimer;
+#endif
 			}
 			
 			if ( particle->m_nRotationStep != 0 )
 #ifdef FIX_BUGS
+#ifdef FIX_HIGH_FPS_BUGS
+				particle->m_nRotation = CGeneral::LimitAngle(particle->m_nRotation + particle->m_nRotationStep * nParticleFrames);
+#else
 				particle->m_nRotation = CGeneral::LimitAngle(particle->m_nRotation + particle->m_nRotationStep);
+#endif
 #else
 				particle->m_nRotation += particle->m_nRotationStep;
 #endif

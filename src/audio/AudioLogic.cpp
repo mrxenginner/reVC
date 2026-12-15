@@ -2308,6 +2308,21 @@ cAudioManager::ProcessPlayersVehicleEngine(cVehicleParams& params, CVehicle* veh
 		debug(" ** AUDIOLOG: Unrecognised vehicle type %d in ProcessVehicleEngine() * \n", params.m_VehicleType);
 		return;
 	}
+#ifdef FIX_HIGH_FPS_BUGS
+	// velocityChangeForAudio is the speed sampled on the previous 30 Hz audio tick, and the "still accelerating"
+	// tests below compare the speed gained since then against fixed thresholds tuned for one 30 fps frame. At high
+	// FPS an audio tick spans 4 or 5 render frames (144/30 = 4.8), so the gain jitters around the 0.01 first-gear
+	// threshold and the accel sample stopped and restarted every tick when pulling away. Normalise the gain to one
+	// 30 fps frame of game time.
+	{
+		static uint32 lastSpeedSampleTime = 0;
+		uint32 now = CTimer::GetTimeInMilliseconds();
+		uint32 elapsed = now - lastSpeedSampleTime;
+		lastSpeedSampleTime = now;
+		if (elapsed > 0 && elapsed < 200)
+			velocityChangeForAudio = params.m_fVelocityChange - (params.m_fVelocityChange - velocityChangeForAudio) * ((1000.0f / 30.0f) / elapsed);
+	}
+#endif
 	if (!isMoped) {
 		switch (params.m_pTransmission->nDriveType) {
 		case '4':

@@ -50,6 +50,10 @@
 #include "skeleton.h"
 #include "platform.h"
 #include "crossplatform.h"
+#ifdef FIX_BUGS
+#include "framepacing.h"
+#include "framewait.h"
+#endif
 
 #define MAX_SUBSYSTEMS		(16)
 
@@ -70,6 +74,20 @@ static RwBool useDefault;
 static const RwChar *AppClassName = RWSTRING("Grand theft auto 3");
 
 static psGlobalType PsGlobal;
+
+#ifdef FIX_BUGS
+static RsFramePacer FramePacer;
+
+static bool
+IsFrameReady(const RsFramePacer::Limit &limit)
+{
+	const double remaining = FramePacer.RemainingSeconds(RsFramePacer::CurrentTimeSeconds(), limit);
+	if (remaining <= 0.0)
+		return true;
+	RsWaitForFrameWin32(remaining);
+	return false;
+}
+#endif
 
 
 #define PSGLOBAL(var) (((psGlobalType *)(RsGlobal.ps))->var)
@@ -93,6 +111,42 @@ static psGlobalType PsGlobal;
 #include "PCSave.h"
 #include "AnimViewer.h"
 #include "MemoryMgr.h"
+#ifdef FIX_BUGS
+// refresh rate of the monitor the window is on, checked once a second (the window can move or the mode change)
+static int
+GetDisplayRefreshHz(void)
+{
+	static int refreshHz = 0;
+	static DWORD lastCheck = 0;
+	DWORD now = GetTickCount();
+	if (refreshHz == 0 || now - lastCheck > 1000) {
+		lastCheck = now;
+		MONITORINFOEX info;
+		info.cbSize = sizeof(info);
+		DEVMODE mode;
+		mode.dmSize = sizeof(mode);
+		mode.dmDriverExtra = 0;
+		HMONITOR monitor = MonitorFromWindow(PsGlobal.window, MONITOR_DEFAULTTOPRIMARY);
+		if (GetMonitorInfo(monitor, &info) && EnumDisplaySettings(info.szDevice, ENUM_CURRENT_SETTINGS, &mode) &&
+		    mode.dmDisplayFrequency > 1)
+			refreshHz = (int)mode.dmDisplayFrequency;
+	}
+	return refreshHz;
+}
+
+// how long the limiter waits before a frame; psCameraShowRaster decides when vsync is on
+static RsFramePacer::Limit
+GetFrameLimit(void)
+{
+#ifdef LEGACY_MENU_OPTIONS
+	const bool vsync = FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive;
+#else
+	const bool vsync = FrontEndMenuManager.m_PrefsFrameLimiter || FrontEndMenuManager.m_bMenuActive;
+#endif
+	return RsFramePacer::GetLimit(FrontEndMenuManager.m_PrefsFrameLimiter, RsGlobal.maxFPS,
+	                                  FrontEndMenuManager.m_bMenuActive, vsync, GetDisplayRefreshHz());
+}
+#endif
 
 #ifdef PS2_MENU
 #include "MemoryCard.h"
@@ -1225,6 +1279,10 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 			
 			CPad::GetPad(0)->Clear(false);
 			CPad::GetPad(1)->Clear(false);
+#ifdef FIX_BUGS
+			if (!(BOOL)wParam)
+				FramePacer.Reset();
+#endif
 			
 			return 0L;
 		}
@@ -2223,6 +2281,9 @@ WinMain(HINSTANCE instance,
 	while ( TRUE )
 	{
 		RwInitialised = TRUE;
+#ifdef FIX_BUGS
+		FramePacer.Reset();
+#endif
 		
 		/* 
 		* Set the initial mouse position...
@@ -2420,10 +2481,17 @@ WinMain(HINSTANCE instance,
 					
 					case GS_FRONTEND:
 					{
+#ifdef FIX_BUGS
+						if (!IsFrameReady(GetFrameLimit()))
+							break;
+#endif
 						GetWindowPlacement(PSGLOBAL(window), &wp);
 						
 						if (wp.showCmd != SW_SHOWMINIMIZED)
 							RsEventHandler(rsFRONTENDIDLE, nil);
+#ifdef FIX_BUGS
+						FramePacer.FrameShown(RsFramePacer::CurrentTimeSeconds());
+#endif
 
 #ifdef PS2_MENU
 						if ( !FrontEndMenuManager.m_bMenuActive || TheMemoryCard.m_bWantToLoad )
@@ -2486,12 +2554,22 @@ WinMain(HINSTANCE instance,
 					
 					case GS_PLAYING_GAME:
 					{
+#ifdef FIX_BUGS
+						if ( RwInitialised )
+						{
+							if (IsFrameReady(GetFrameLimit())) {
+								RsEventHandler(rsIDLE, (void *)TRUE);
+								FramePacer.FrameShown(RsFramePacer::CurrentTimeSeconds());
+							}
+						}
+#else
 						float ms = (float)CTimer::GetCurrentTimeInCycles() / (float)CTimer::GetCyclesPerMillisecond();
 						if ( RwInitialised )
 						{
 							if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
 								RsEventHandler(rsIDLE, (void *)TRUE);
 						}
+#endif
 						break;
 					}
 				}

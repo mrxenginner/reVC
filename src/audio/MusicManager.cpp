@@ -396,6 +396,35 @@ cMusicManager::ResetTimers(uint32 time)
 	m_nResetTime = time;
 }
 
+#ifdef FIX_HIGH_FPS_BUGS
+// Radio button presses seen on any render frame since the last 30 Hz Service() (JustDown only lasts one render frame)
+static int32 gLatchedStationPresses = 0;
+static int32 gLatchedWheelPresses = 0;
+static bool8 gLatchedF9 = FALSE;
+
+void
+cMusicManager::LatchRadioInput()
+{
+	CPad *pad = CPad::GetPad(0);
+	if (pad->ChangeStationJustDown())
+		gLatchedStationPresses++;
+	else if (!pad->ArePlayerControlsDisabled() && (pad->GetMouseWheelDownJustDown() || pad->GetMouseWheelUpJustDown()))
+		gLatchedWheelPresses++;
+#ifdef GTA_PC
+	if (ControlsManager.GetIsKeyboardKeyJustDown(rsF9))
+		gLatchedF9 = TRUE;
+#endif
+}
+
+void
+cMusicManager::ClearLatchedRadioInput()
+{
+	gLatchedStationPresses = 0;
+	gLatchedWheelPresses = 0;
+	gLatchedF9 = FALSE;
+}
+#endif
+
 void
 cMusicManager::Service()
 {
@@ -585,7 +614,11 @@ cMusicManager::ServiceGameMode()
 					&& vehicle
 #endif
 					&& vehicle->m_nRadioStation < USERTRACK
+#ifdef FIX_HIGH_FPS_BUGS
+					&& gLatchedF9
+#else
 					&& ControlsManager.GetIsKeyboardKeyJustDown(rsF9)
+#endif
 #ifndef FIX_BUGS
 					&& vehicle // yeah right, totaly usefull check =P
 #endif
@@ -603,15 +636,25 @@ cMusicManager::ServiceGameMode()
 					}
 				}
 #endif
+#ifdef FIX_HIGH_FPS_BUGS
+				if (gLatchedStationPresses > 0 && vehicle) {
+					if (!UsesPoliceRadio(vehicle) && !UsesTaxiRadio(vehicle)) {
+						gNumRetunePresses += gLatchedStationPresses;
+#else
 				if (CPad::GetPad(0)->ChangeStationJustDown() && vehicle) {
 					if (!UsesPoliceRadio(vehicle) && !UsesTaxiRadio(vehicle)) {
 						gNumRetunePresses++;
+#endif
 						gRetuneCounter = RETUNE_TIME;
 						RadioStaticCounter = 0;
 					}
 				}
 #ifdef RADIO_SCROLL_TO_PREV_STATION
+#ifdef FIX_HIGH_FPS_BUGS
+				else if(gLatchedWheelPresses > 0 && vehicle) {
+#else
 				else if(!CPad::GetPad(0)->ArePlayerControlsDisabled() && (CPad::GetPad(0)->GetMouseWheelDownJustDown() || CPad::GetPad(0)->GetMouseWheelUpJustDown()) && vehicle) {
+#endif
 					if(!UsesPoliceRadio(vehicle) && !UsesTaxiRadio(vehicle)) {
 						int scrollNext = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_CHANGE_RADIO_STATION, MOUSE);
 						int scrollPrev = scrollNext == rsMOUSEWHEELUPBUTTON ? rsMOUSEWHEELDOWNBUTTON
@@ -638,7 +681,7 @@ cMusicManager::ServiceGameMode()
 		gNumRetunePresses = 0;
 		gRetuneCounter = 0;
 		m_bSetNextStation = FALSE;
-	} 
+	}
 
 	if (m_bUserResumedGame) {
 		m_bRadioStreamReady = FALSE;
