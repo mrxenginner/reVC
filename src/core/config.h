@@ -173,6 +173,13 @@ enum Config {
 	#define GTA_HANDHELD
 #endif
 
+// The Switch's GL driver spends about 1 ms per texture upload call whatever the size, and a streamed
+// texture dictionary can need hundreds of calls in one frame. Queue the uploads in librw and do them
+// in the time the frame limiter would spend waiting (see FlushTextureUploads in main.cpp).
+#if defined(__SWITCH__) && defined(LIBRW)
+	#define DEFER_TEXTURE_UPLOADS
+#endif
+
 // TODO(MIAMI): someone ought to find and check out uses of these defines:
 //#define GTA3_STEAM_PATCH
 //#define GTAVC_JP_PATCH

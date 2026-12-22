@@ -1,6 +1,19 @@
 #ifndef __GTA_MAIN_H__
 #define __GTA_MAIN_H__
 
+#ifdef DEFER_TEXTURE_UPLOADS
+// Texture levels queued by librw (rw::gl3::deferTextureUploads). 0 uploads everything that is queued.
+void FlushTextureUploads(float budgetMs);
+// To be called while the frame limiter waits: uploads for what is left of the frame, keeping a margin.
+void FlushTextureUploadsInIdleTime(float msLeft);
+// Uploads everything still queued when the scope ends, e.g. for blocking loads.
+struct FlushTextureUploadsAtExit { ~FlushTextureUploadsAtExit() { FlushTextureUploads(0.0f); } };
+#else
+inline void FlushTextureUploads(float) {}
+inline void FlushTextureUploadsInIdleTime(float) {}
+struct FlushTextureUploadsAtExit {};
+#endif
+
 #ifndef FINAL
 // defined in RwHelpder.cpp
 void PushRendergroup(const char *name);

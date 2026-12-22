@@ -419,6 +419,9 @@ static void _psHandleVibration() {}
 RwBool
 psInitialize(void)
 {
+#ifdef DEFER_TEXTURE_UPLOADS
+	rw::gl3::deferTextureUploads = true;
+#endif
 	PsGlobal.lastMousePos.x = PsGlobal.lastMousePos.y = 0.0f;
 
 	RsGlobal.ps = &PsGlobal;
@@ -2381,6 +2384,8 @@ main(int argc, char *argv[])
 						{
 							if (!FrontEndMenuManager.m_PrefsFrameLimiter || (1000.0f / (float)RsGlobal.maxFPS) < ms)
 								RsEventHandler(rsIDLE, (void *)TRUE);
+							else
+								FlushTextureUploadsInIdleTime(1000.0f / (float)RsGlobal.maxFPS - ms);
 						}
 						break;
 					}
