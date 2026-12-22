@@ -2446,6 +2446,7 @@ CStreaming::LoadAllRequestedModels(bool priority)
 void
 CStreaming::LoadAllRequestedModels(bool priority)
 {
+	FlushTextureUploadsAtExit flushTextures;
 	static bool bInsideLoadAll = false;
 	int imgOffset, streamId, status;
 	int i;

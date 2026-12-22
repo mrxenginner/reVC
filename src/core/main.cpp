@@ -1536,10 +1536,51 @@ Render2dStuffAfterFade(void)
 	POP_RENDERGROUP();
 }
 
+#ifdef DEFER_TEXTURE_UPLOADS
+void
+FlushTextureUploads(float budgetMs)
+{
+	rw::gl3::flushTextureUploads((rw::uint64)(budgetMs * 1000000.0f));
+}
+
+void
+FlushTextureUploadsInIdleTime(float msLeft)
+{
+	// leave a little of the frame for the next Idle to start on time
+	float budget = msLeft - 4.0f;
+	if(budget > 1.0f)
+		FlushTextureUploads(budget);
+}
+
+// If frames are too long to leave any idle time, the queue would never drain: after a few frames
+// without progress, upload a little as part of the frame.
+static void
+ForceTextureUploadProgress(void)
+{
+	// without the frame limiter there is no waiting to use
+	if(!FrontEndMenuManager.m_PrefsFrameLimiter){
+		FlushTextureUploads(4.0f);
+		return;
+	}
+	static uint32 lastPending;
+	static int stalledFrames;
+	uint32 pending = rw::gl3::numPendingTextureUploads();
+	stalledFrames = (pending != 0 && pending >= lastPending) ? stalledFrames + 1 : 0;
+	lastPending = pending;
+	if(stalledFrames >= 4){
+		stalledFrames = 0;
+		FlushTextureUploads(2.0f);
+	}
+}
+#endif
+
 void
 Idle(void *arg)
 {
 	CTimer::Update();
+#ifdef DEFER_TEXTURE_UPLOADS
+	ForceTextureUploadProgress();
+#endif
 
 	tbInit();
 
@@ -1708,6 +1749,7 @@ FrontendIdle(void)
 {
 	CDraw::CalculateAspectRatio();
 	CTimer::Update();
+	FlushTextureUploads(0.0f);
 	CSprite2d::SetRecipNearClip(); // this should be on InitialiseRenderWare according to PS2 asm. seems like a bug fix
 	CSprite2d::InitPerFrame();
 	CFont::InitPerFrame();
