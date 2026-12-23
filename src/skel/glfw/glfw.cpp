@@ -1950,6 +1950,20 @@ main(int argc, char *argv[])
 	RwV2d pos;
 	RwInt32 i;
 
+#ifdef __SWITCH__
+	// hbmenu starts homebrew with the SD card's root as working directory, the game files are next to the NRO
+	if (argc > 0 && argv != nil && argv[0] != nil) {
+		char nroDir[512];
+		strncpy(nroDir, argv[0], sizeof(nroDir) - 1);
+		nroDir[sizeof(nroDir) - 1] = '\0';
+		char *slash = strrchr(nroDir, '/');
+		if (slash != nil) {
+			*slash = '\0';
+			chdir(nroDir);
+		}
+	}
+#endif
+
 #ifdef USE_CUSTOM_ALLOCATOR
 	InitMemoryMgr();
 #endif
