@@ -5,9 +5,12 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    strategy: { matrix: { code: [old, new] } }
     steps:
     - uses: actions/checkout@v4
       with: { submodules: 'true' }
+    - if: matrix.code == 'old'
+      run: cd vendor/librw && git fetch -q --unshallow; git checkout -q a8bf1c8 && git log --oneline -1
     - run: |
         sudo apt-get update -q && sudo apt-get install -qy g++-mingw-w64-x86-64-win32
         curl -sSL https://github.com/libsdl-org/SDL/releases/download/release-3.4.2/SDL3-devel-3.4.2-mingw.tar.gz | tar xz
@@ -23,26 +26,41 @@ jobs:
         for f in amd_fidelityfx_loader_dx12.dll amd_fidelityfx_upscaler_dx12.dll; do curl -sSfL $U/$f -o out/$f; done
         ls -la out
     - uses: actions/upload-artifact@v4
-      with: { name: crashtest, path: out }
+      with: { name: 'crashtest-${{matrix.code}}', path: out }
   run:
     needs: build
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        test: [plain, debug]
-        scenario: [fx, game, resize, start, revert, hdr, full, scene, motion, fsr 1, fsr 4, fsr 10]
+        include:
+        - { code: old, s: fx, env: 'NOBB=1 FXMODE=0' }
+        - { code: old, s: fx, env: 'NOBB=1 FXMODE=1' }
+        - { code: old, s: fx, env: 'NOBB=1 FXMODE=4' }
+        - { code: old, s: fx, env: 'NOBB=1' }
+        - { code: old, s: game, env: 'A=1' }
+        - { code: old, s: revert, env: 'A=1' }
+        - { code: new, s: fx, env: 'NOBB=1 FXMODE=4 DBGD3D=1' }
+        - { code: new, s: fx, env: 'NOBB=1 FXMODE=0 DBGD3D=1 GBV=1' }
+        - { code: new, s: fx, env: 'NOBB=1 FXMODE=1 DBGD3D=1 GBV=1' }
+        - { code: new, s: fx, env: 'NOBB=1 FXMODE=2 DBGD3D=1 GBV=1' }
+        - { code: new, s: fx, env: 'NOBB=1 FXMODE=2 WARP=1' }
+        - { code: new, s: fx, env: 'NOBB=1 FXMODE=2 WARP=1 DBGD3D=1' }
+        - { code: new, s: fx, env: 'NOBB=1 FXMODE=3 WARP=1' }
+        - { code: new, s: hdr, env: 'W=1280 H=1024' }
+        - { code: new, s: start, env: 'MS=2' }
+        - { code: new, s: motion, env: 'DBGD3D=1 W=1024 H=768' }
     steps:
     - uses: actions/download-artifact@v4
-      with: { name: crashtest }
-    - if: matrix.test != 'plain'
+      with: { name: 'crashtest-${{matrix.code}}' }
+    - if: contains(matrix.env, 'DBGD3D')
       run: dism /online /add-capability /capabilityname:Tools.Graphics.DirectX~~~~0.0.1.0 /norestart
     - shell: bash
       timeout-minutes: 12
       env: { ALSOFT_DRIVERS: 'null' }
       run: |
-        set +e
-        [ ${{matrix.test}} != plain ] && export DBGD3D=1
-        printf "[VideoMode]\nWidth=800\nHeight=600\nDepth=32\nWindowed=1\n[Graphics]\nMultiSampling=0\n" > reVC.ini
-        timeout 300 gdb -batch -ex "set pagination off" -ex run -ex "bt 40" --args ./w.exe ${{matrix.scenario}} > log.txt 2>&1; echo "RESULT gdb $?"
-        sed 's/\[DBG\][^[]*//g' log.txt | grep -av "New Thread\|^\[Thread\|^ *$\|^LOAD" | cut -c1-900 | tail -170
+        set +e; export ${{matrix.env}}
+        [ -n "$WARP" ] && curl -sSfL https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.16.1/microsoft.direct3d.warp.1.0.16.1.nupkg -o n.zip && unzip -qo n.zip -d n && find n -name "*.dll" && cp n/build/native/bin/x64/d3d10warp.dll .
+        printf "[VideoMode]\nWidth=${W:-800}\nHeight=${H:-600}\nDepth=32\nWindowed=1\n[Graphics]\nMultiSampling=${MS:-0}\n" > reVC.ini
+        timeout 420 gdb -batch -ex "set pagination off" -ex run -ex 'print $_siginfo' -ex 'print/x $_exitcode' -ex "bt 40" --args ./w.exe ${{matrix.s}} > log.txt 2>&1; echo "RESULT gdb $?"
+        sed 's/\[DBG\][^[]*//g' log.txt | grep -av "New Thread\|^\[Thread\|^ *$\|^LOAD\|#820\|id 820\|Live Object" | cut -c1-900 | tail -170
