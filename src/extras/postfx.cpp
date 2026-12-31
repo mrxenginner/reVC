@@ -14,6 +14,7 @@
 #include "postfx.h"
 #include "postprocessing.h"
 #include "renderscale.h"
+#include "hdr.h"
 
 RwRaster *CPostFX::pFrontBuffer;
 RwRaster *CPostFX::pBackBuffer;
@@ -188,6 +189,9 @@ CPostFX::Close(void)
 #endif
 #ifdef POST_PROCESSING
 	CPostProcessing::Close();
+#ifdef HDR_OUTPUT
+	CHDR::Close();
+#endif
 #endif
 	if(pFrontBuffer){
 		RwRasterDestroy(pFrontBuffer);

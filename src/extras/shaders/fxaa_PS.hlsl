@@ -1,3 +1,4 @@
+// can be above 1.0
 struct PS_INPUT
 {
 	float4 position		: POSITION;

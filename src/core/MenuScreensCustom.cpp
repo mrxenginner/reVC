@@ -36,6 +36,7 @@
 #include "settingsmenu.h"
 #include "extrasettings.h"
 #include "displayoptions.h"
+#include "hdr.h"
 
 // Menu screens array is at the bottom of the file.
 
@@ -164,6 +165,14 @@
 	#define RENDERSCALE_SELECTORS
 #endif
 
+#ifdef HDR_OUTPUT // on or off is saved in re3.cpp
+	#define HDR_SELECTORS \
+		MENUACTION_CFO_DYNAMIC, "FEM_HDR", { new CCFODynamic(nil, nil, nil, CHDR::Draw, CHDR::Change) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CHANGEMENU, "FEM_HDS", { nil, SAVESLOT_NONE, MENUPAGE_HDR_SETTINGS }, 0, 0, MENUALIGN_LEFT,
+#else
+	#define HDR_SELECTORS
+#endif
+
 // GAMEPAD_MENU has controller type, which also picks the icons
 #if defined(EXTRA_SETTINGS) && defined(BUTTON_ICONS) && !defined(GAMEPAD_MENU)
 	#define BUTTONICONS_SELECTOR MENUACTION_CFO_SELECT, "FEC_ICO", { new CCFOSelect(&CExtraSettings::ms_nButtonIcons, "Controller", "ButtonIcons", buttonIcons, ARRAY_SIZE(buttonIcons), false, ButtonIconsAfterChange) }, 0, 0, MENUALIGN_LEFT,
@@ -173,6 +182,9 @@
 
 const char *filterNames[] = { "FEM_NON", "FEM_SIM", "FEM_NRM", "FEM_MOB" };
 const char *off_on[] = { "FEM_OFF", "FEM_ON" };
+#ifdef HDR_OUTPUT
+const char *hdrPeaks[] = { "FEV_AUT", "FEV_N4", "FEV_N5", "FEV_N6", "FEV_N8", "FEV_N10", "FEV_N12", "FEV_N15", "FEV_N20", "FEV_N30", "FEV_N40" }; // same order as in CHDR
+#endif
 
 void RestoreDefGraphics(int8 action) {
 	if (action != FEOPTION_ACTION_SELECT)
@@ -556,7 +568,9 @@ void SettingsRevertButtonPress(int8 action) {
 #else
 	#define GRAPHICS_LAYOUT SETTINGS_LAYOUT
 #endif
-#ifdef RENDER_SCALE
+#ifdef HDR_OUTPUT
+	#define DISPLAY_LAYOUT GRAPHICS_LAYOUT
+#elif defined RENDER_SCALE
 	// 12 rows
 	#define DISPLAY_LAYOUT new CCustomScreenLayout({40, 84, 21, true, true})
 #else
@@ -637,6 +651,7 @@ CMenuScreenCustom aScreens[] = {
 #endif
 		MENUACTION_BRIGHTNESS,	"FED_BRI", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 		PICTURE_SLIDERS
+		HDR_SELECTORS
 		SETTINGS_FOOTER(MENUPAGE_DISPLAY_SETTINGS)
 	},
 #elif !defined GRAPHICS_MENU_OPTIONS
@@ -1040,6 +1055,17 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_LEGENDS,		"MAP_LEG", { nil, SAVESLOT_NONE, MENUPAGE_ACCESSIBILITY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 		SETTINGS_FOOTER(MENUPAGE_ACCESSIBILITY_SETTINGS)
 	},
+#ifdef HDR_OUTPUT
+
+	// MENUPAGE_HDR_SETTINGS
+	{ "FET_HDR", MENUPAGE_DISPLAY_SETTINGS, new CCustomScreenLayout({40, 100, 25, true, true}), nil,
+		MENUACTION_CFO_SELECT, "FEH_PEK", { new CCFOSelect(&CHDR::ms_nPeak, "Display", "HDRPeakBrightness", hdrPeaks, ARRAY_SIZE(hdrPeaks), false) }, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CFO_SLIDER, "FEH_GBR", { new CCFOSlider(&CHDR::ms_fGameBrightness, "Display", "HDRGameBrightness", HDR_BRIGHTNESS_MIN, HDR_BRIGHTNESS_MAX) }, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CFO_SLIDER, "FEH_MBR", { new CCFOSlider(&CHDR::ms_fMenuBrightness, "Display", "HDRMenuBrightness", HDR_BRIGHTNESS_MIN, HDR_BRIGHTNESS_MAX) }, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CFO_DYNAMIC,	"FET_DEF", { new CCFODynamic(nil, nil, nil, nil, CHDR::ResetPage) }, 320, 300, MENUALIGN_CENTER,
+		MENUACTION_GOBACK,		"FEDS_TB", { nil, SAVESLOT_NONE, MENUPAGE_NONE }, 320, 0, MENUALIGN_CENTER,
+	},
+#endif
 #elif defined GRAPHICS_MENU_OPTIONS
 	// MENUPAGE_GRAPHICS_SETTINGS
 	{ "FET_GFX", MENUPAGE_OPTIONS, new CCustomScreenLayout({40, 78, 25, true, true}), GraphicsGoBack,

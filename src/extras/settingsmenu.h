@@ -33,6 +33,9 @@ public:
 	static void Apply(void);
 	static void Revert(void);
 	static bool Reset(void); // returns false if page has its own reset code in Frontend.cpp
+#ifdef HDR_OUTPUT
+	static void ResetPage(void); // the subpage of Display
+#endif
 
 	static bool IsMouseOverOption(int32 option);
 	static bool ProcessTabInput(void);

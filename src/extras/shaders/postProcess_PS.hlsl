@@ -1,3 +1,4 @@
+// can be above 1.0
 struct PS_INPUT
 {
 	float4 position		: POSITION;
@@ -15,7 +16,11 @@ sampler2D tex : register(s0);
 float3
 sample(float2 uv)
 {
-	return tex2D(tex, clamp(uv, texelSize.xy*0.5, texelSize.zw)).rgb;
+	float3 color = tex2D(tex, clamp(uv, texelSize.xy*0.5, texelSize.zw)).rgb;
+#ifdef D3D11
+	color = min(color, 1.0);
+#endif
+	return color;
 }
 
 float4
@@ -27,6 +32,11 @@ main(PS_INPUT In) : COLOR
 
 	// Sharpen. Less where there's a lot of contrast already, so that edges don't get a halo
 	float3 center = tex2D(tex, uv).rgb;
+#ifdef D3D11
+	// What's brighter than white with HDR stays that much brighter
+	float3 light = max(center - 1.0, 0.0);
+	center -= light;
+#endif
 	float3 n = sample(uv - float2(0.0, texelSize.y));
 	float3 s = sample(uv + float2(0.0, texelSize.y));
 	float3 w = sample(uv - float2(texelSize.x, 0.0));
@@ -47,6 +57,10 @@ main(PS_INPUT In) : COLOR
 	float3 p = frac(floor(uv*picture.zw).xyx*0.1031 + extras.zwz);
 	p += dot(p, p.yzx + 33.33);
 	color += (frac((p.x + p.y)*p.z) - 0.5)*amounts.w;
+
+#ifdef D3D11
+	color = saturate(color) + light*(1.0 - dist*dist*amounts.z);
+#endif
 
 	return float4(color, 1.0);
 }

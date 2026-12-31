@@ -398,6 +398,9 @@ enum Config {
 #			endif
 #			if defined(LIBRW) && !defined(LIBRW_SDL2)
 #				define DISPLAY_OPTIONS // borderless window, monitor, refresh rate and half vsync. needs TABBED_SETTINGS_MENU
+#				if defined(RW_D3D11) && defined(RENDER_SCALE)
+#					define HDR_OUTPUT // HDR10 screens. needs DISPLAY_OPTIONS, RENDER_SCALE and the D3D11 version of librw
+#				endif
 #			endif
 #		endif
 #		define NO_ISLAND_LOADING  // disable loadscreen between islands via loading all island data at once, consumes more memory and CPU

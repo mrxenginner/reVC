@@ -98,6 +98,7 @@ mysrand(unsigned int seed)
 #include "settingsmenu.h"
 #include "extrasettings.h"
 #include "displayoptions.h"
+#include "hdr.h"
 
 
 
@@ -760,6 +761,10 @@ bool LoadINISettings()
 	ReadIniIfExists("VideoMode", "Borderless", &borderless, 0, 1);
 	ReadIniIfExists("VideoMode", "RefreshRate", &CDisplayOptions::ms_nRefreshRate, 0, 1000);
 	ReadIniIfExists("Graphics", "HalfVSync", &CDisplayOptions::ms_bHalfVSync, 0, 1);
+#ifdef HDR_OUTPUT
+	ReadIniIfExists("VideoMode", "HDR", &CHDR::ms_bEnabled);
+	CHDR::DiscardPending();
+#endif
 	FrontEndMenuManager.m_nPrefsWindowed = windowed;
 	CDisplayOptions::SettingsLoaded(borderless != 0);
 #endif
@@ -802,6 +807,9 @@ void SaveINISettings()
 	StoreIni("VideoMode", "Borderless", CDisplayOptions::IsBorderless());
 	StoreIni("VideoMode", "RefreshRate", CDisplayOptions::ms_nRefreshRate);
 	StoreIni("Graphics", "HalfVSync", CDisplayOptions::ms_bHalfVSync);
+#ifdef HDR_OUTPUT
+	StoreIni("VideoMode", "HDR", CHDR::ms_bEnabled);
+#endif
 #endif
 	// Windowed mode is loaded below in CUSTOM_FRONTEND_OPTIONS section
 #else

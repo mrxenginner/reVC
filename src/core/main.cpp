@@ -74,6 +74,7 @@
 #include "postfx.h"
 #include "postprocessing.h"
 #include "renderscale.h"
+#include "hdr.h"
 #include "custompipes.h"
 #include "screendroplets.h"
 #include "VarConsole.h"
@@ -1669,6 +1670,9 @@ Idle(void *arg)
 #ifdef POST_PROCESSING
 		tbStartTimer(0, "PostProcessing");
 		CPostProcessing::Render(Scene.camera); // before the HUD, that should stay as it is
+#ifdef HDR_OUTPUT
+		CHDR::Render(Scene.camera);
+#endif
 		tbEndTimer("PostProcessing");
 #endif
 

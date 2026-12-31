@@ -1,3 +1,4 @@
+// can be above 1.0
 struct VS_out {
 	float4 Position		: POSITION;
 	float3 TexCoord0	: TEXCOORD0;

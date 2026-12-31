@@ -15,6 +15,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
+// can be above 1.0
 struct PS_INPUT
 {
 	float4 position		: POSITION;
@@ -27,7 +28,12 @@ uniform float4 picture : register(c11);	// x: strength
 
 sampler2D tex : register(s0);
 
-#define SAMPLE(off) tex2D(tex, clamp(uv + (off)*texelSize.xy, texelSize.xy*0.5, texelSize.zw)).rgb
+#define TEXEL(off) tex2D(tex, clamp(uv + (off)*texelSize.xy, texelSize.xy*0.5, texelSize.zw)).rgb
+#ifdef D3D11
+#define SAMPLE(off) min(TEXEL(off), 1.0)
+#else
+#define SAMPLE(off) TEXEL(off)
+#endif
 
 // Sharpening that adapts to the contrast around the pixel
 float4
@@ -48,5 +54,10 @@ main(PS_INPUT In) : COLOR
 	float3 hitMax = (1.0 - max(mx, e))/min(4.0*mn - 4.0, -1.0/32768.0);
 	float3 lobes = max(-hitMin, hitMax);
 	float lobe = clamp(max(lobes.r, max(lobes.g, lobes.b)), -0.1875, 0.0)*picture.x;
-	return float4((lobe*(b + d + f + h) + e)/(4.0*lobe + 1.0), 1.0);
+	float3 color = (lobe*(b + d + f + h) + e)/(4.0*lobe + 1.0);
+#ifdef D3D11
+	// What's brighter than white with HDR stays that much brighter
+	color = saturate(color) + max(TEXEL(float2(0.0, 0.0)) - 1.0, 0.0);
+#endif
+	return float4(color, 1.0);
 }

@@ -99,6 +99,7 @@ static psGlobalType PsGlobal;
 #include "ControllerConfig.h"
 #include "Frontend.h"
 #include "displayoptions.h"
+#include "hdr.h"
 #include "Game.h"
 #include "PCSave.h"
 #include "AnimViewer.h"
@@ -245,6 +246,9 @@ psCameraBeginUpdate(RwCamera *camera)
 void
 psCameraShowRaster(RwCamera *camera)
 {
+#ifdef HDR_OUTPUT
+	CHDR::SetHUDBrightness();
+#endif
 #ifdef DISPLAY_OPTIONS
 	RwCameraShowRaster(camera, PSGLOBAL(window), CDisplayOptions::GetFlipFlags());
 #else
@@ -1686,6 +1690,9 @@ psSelectDevice()
 	
 #ifdef DISPLAY_OPTIONS
 	CDisplayOptions::SetEngineRefreshRate();
+#endif
+#ifdef HDR_OUTPUT
+	CHDR::SetEngineHDR();
 #endif
 
 	/* Set up the video mode and set the apps window

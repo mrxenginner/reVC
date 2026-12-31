@@ -1,3 +1,4 @@
+// can be above 1.0
 struct PS_INPUT
 {
 	float4 position		: POSITION;
@@ -17,6 +18,11 @@ float4 main(PS_INPUT In) : COLOR
 
 	float4 doublec = saturate(blurcol*2);
 	float4 dst = tex2D(tex, In.texcoord0.xy);
+#ifdef D3D11
+	// What's brighter than white with HDR stays that much brighter
+	float3 light = max(dst.rgb - 1.0, 0.0);
+	dst.rgb -= light;
+#endif
 	float4 prev = dst;
 	for(int i = 0; i < 5; i++){
 //		float4 doublec = saturate(blurcol*2);
@@ -25,6 +31,9 @@ float4 main(PS_INPUT In) : COLOR
 		tmp += prev*blurcol;
 		prev = saturate(tmp);
 	}
+#ifdef D3D11
+	prev.rgb += light;
+#endif
 	prev.a = 1.0;
 	return prev;
 }

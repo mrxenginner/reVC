@@ -25,6 +25,7 @@
 #include "postfx.h"
 #include "postprocessing.h"
 #include "renderscale.h"
+#include "hdr.h"
 #include "custompipes.h"
 
 #define MENU_X_LEFT_ALIGNED(x) SCALE_AND_CENTER_X(x)
@@ -142,6 +143,25 @@ static SettingsText aTexts[] = {
 	{ "FEM_MON", "MONITOR" },
 	{ "FED_BRL", "BORDERLESS" },
 	{ "FEV_AUT", "AUTO" },
+#ifdef HDR_OUTPUT
+	{ "FEM_HDR", "HDR" },
+	{ "FEM_HDS", "HDR BRIGHTNESS" },
+	{ "FET_HDR", "HDR" },
+	{ "FEH_PEK", "PEAK BRIGHTNESS" },
+	{ "FEH_GBR", "GAME BRIGHTNESS" },
+	{ "FEH_MBR", "HUD AND MENU BRIGHTNESS" },
+	{ "FEV_NAV", "NOT AVAILABLE" },
+	{ "FEV_N4", "400 NITS" },
+	{ "FEV_N5", "500 NITS" },
+	{ "FEV_N6", "600 NITS" },
+	{ "FEV_N8", "800 NITS" },
+	{ "FEV_N10", "1000 NITS" },
+	{ "FEV_N12", "1200 NITS" },
+	{ "FEV_N15", "1500 NITS" },
+	{ "FEV_N20", "2000 NITS" },
+	{ "FEV_N30", "3000 NITS" },
+	{ "FEV_N40", "4000 NITS" },
+#endif
 	{ "FEV_HLF", "HALF" },
 #endif
 };
@@ -247,6 +267,13 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FED_CTR", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Difference between dark and bright parts of the game. The middle is the original look." },
 	{ "FED_SHP", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Brings out fine detail. Helps against the blur of FXAA." },
 #endif
+#ifdef HDR_OUTPUT
+	{ "FEM_HDR", SETTING_APPLY_VIDEO, COST_LOW, COST_NONE, COST_MEDIUM, "Makes lights, fire and the sun brighter than white. Turn on HDR in Windows first." },
+	{ "FEM_HDS", SETTING_NOTAG, 0, 0, 0, "How bright the game, the HUD and lights are. Only used with HDR." },
+	{ "FEH_PEK", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "The brightest your monitor can get. Auto uses what the monitor tells Windows." },
+	{ "FEH_GBR", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How bright white things are in the game. Lights can be brighter than this." },
+	{ "FEH_MBR", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How bright the HUD, menus and loading screens are." },
+#endif
 	// Graphics
 	{ "FEM_LOD", SETTING_LIVE, COST_MEDIUM, COST_MEDIUM, COST_LOW, "How far away buildings and objects keep their full detail." },
 	{ "FEM_PED", SETTING_LIVE, COST_LOW, COST_MEDIUM, COST_LOW, "How many people walk the streets." },
@@ -344,6 +371,9 @@ IsSubPage(int32 screen)
 	switch (screen) {
 	case MENUPAGE_KEYBOARD_CONTROLS:
 	case MENUPAGE_MOUSE_CONTROLS:
+#ifdef HDR_OUTPUT
+	case MENUPAGE_HDR_SETTINGS:
+#endif
 #ifdef GAMEPAD_MENU
 	case MENUPAGE_CONTROLLER_SETTINGS:
 #endif
@@ -397,11 +427,23 @@ IsVSyncEntry(const CMenuScreenCustom::CMenuEntry &entry)
 }
 #endif
 
+#ifdef HDR_OUTPUT
+static bool
+IsHDREntry(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	return entry.m_Action == MENUACTION_CFO_DYNAMIC && entry.m_CFODynamic->drawFunc == CHDR::Draw;
+}
+#endif
+
 static bool
 IsVideoEntry(const CMenuScreenCustom::CMenuEntry &entry)
 {
 #ifdef DISPLAY_OPTIONS
 	if (IsRefreshRateEntry(entry) || IsMonitorEntry(entry))
+		return true;
+#endif
+#ifdef HDR_OUTPUT
+	if (IsHDREntry(entry))
 		return true;
 #endif
 	return entry.m_Action == MENUACTION_SCREENRES || IsWindowedEntry(entry) || IsMultiSamplingEntry(entry);
@@ -425,6 +467,10 @@ IsPending(const CMenuScreenCustom::CMenuEntry &entry)
 	if (IsMonitorEntry(entry))
 		return CDisplayOptions::IsMonitorPending();
 #endif
+#ifdef HDR_OUTPUT
+	if (IsHDREntry(entry))
+		return CHDR::IsPending();
+#endif
 	if (entry.m_Action == MENUACTION_CFO_SELECT && entry.m_CFOSelect->onlyApplyOnEnter)
 		return entry.m_CFOSelect->displayedValue != *(int8*)entry.m_CFO->value;
 	return false;
@@ -440,9 +486,10 @@ struct VideoState
 	int32 monitor;
 	int32 refreshRate;
 	int8 msaaLevel;
+	bool hdr;
 
 	bool operator!=(const VideoState &other) const {
-		return mode != other.mode || screenMode != other.screenMode || msaaLevel != other.msaaLevel || monitor != other.monitor || refreshRate != other.refreshRate;
+		return mode != other.mode || screenMode != other.screenMode || msaaLevel != other.msaaLevel || monitor != other.monitor || refreshRate != other.refreshRate || hdr != other.hdr;
 	}
 };
 
@@ -473,6 +520,11 @@ GetVideoState(void)
 #else
 	state.msaaLevel = 0;
 #endif
+#ifdef HDR_OUTPUT
+	state.hdr = CHDR::ms_bEnabled;
+#else
+	state.hdr = false;
+#endif
 	return state;
 }
 
@@ -495,6 +547,9 @@ ChangeVideo(const VideoState &state)
 #endif
 #ifdef MULTISAMPLING
 	FrontEndMenuManager.m_nPrefsMSAALevel = FrontEndMenuManager.m_nDisplayMSAALevel = state.msaaLevel;
+#endif
+#ifdef HDR_OUTPUT
+	CHDR::ms_bEnabled = CHDR::ms_bDisplayEnabled = state.hdr;
 #endif
 	CSettingsMenu::DiscardPendingChanges(); // sync displayed values
 
@@ -683,6 +738,9 @@ struct ControlsState
 
 static float aSavedValues[NUM_TABS][NUM_MENUROWS];
 static VideoState savedVideoState;
+#ifdef HDR_OUTPUT
+static float aSavedHDRValues[NUM_MENUROWS];
+#endif
 static ControlsState savedControls;
 
 static void
@@ -693,6 +751,10 @@ SaveValuesForRevert(void)
 			GetValue(GetEntry(aTabs[tab].screen, i), aSavedValues[tab][i]);
 	}
 	savedVideoState = GetVideoState();
+#ifdef HDR_OUTPUT
+	for (int32 i = 0; i < NUM_MENUROWS; i++)
+		GetValue(GetEntry(MENUPAGE_HDR_SETTINGS, i), aSavedHDRValues[i]);
+#endif
 
 	for (int32 i = 0; i < MAX_CONTROLLERACTIONS; i++) {
 		for (int32 j = 0; j < MAX_CONTROLLERTYPES; j++)
@@ -750,6 +812,10 @@ GetDefault(const CMenuScreenCustom::CMenuEntry &entry, float &value)
 #endif
 #ifdef POST_PROCESSING
 	if ((entry.m_Action == MENUACTION_CFO_SELECT || entry.m_Action == MENUACTION_CFO_SLIDER) && CPostProcessing::GetDefault(entry.m_CFO->value, value))
+		return true;
+#endif
+#ifdef HDR_OUTPUT
+	if ((entry.m_Action == MENUACTION_CFO_SELECT || entry.m_Action == MENUACTION_CFO_SLIDER) && CHDR::GetDefault(entry.m_CFO->value, value))
 		return true;
 #endif
 #ifdef RENDER_SCALE
@@ -897,6 +963,10 @@ CSettingsMenu::DiscardPendingChanges(void)
 		else if (IsRefreshRateEntry(entry) || IsMonitorEntry(entry))
 			CDisplayOptions::DiscardPending();
 #endif
+#ifdef HDR_OUTPUT
+		else if (IsHDREntry(entry))
+			CHDR::DiscardPending();
+#endif
 		else
 			entry.m_CFOSelect->displayedValue = entry.m_CFOSelect->lastSavedValue = *(int8*)entry.m_CFO->value;
 	}
@@ -949,6 +1019,10 @@ CSettingsMenu::Apply(void)
 		else if (IsRefreshRateEntry(entry) || IsMonitorEntry(entry))
 			continue; // done above
 #endif
+#ifdef HDR_OUTPUT
+		else if (IsHDREntry(entry))
+			videoState.hdr = CHDR::ms_bDisplayEnabled;
+#endif
 		else if (IsWindowedEntry(entry))
 			videoState.screenMode = entry.m_CFOSelect->displayedValue;
 		else if (entry.m_Action == MENUACTION_AUDIOHW) {
@@ -1000,6 +1074,10 @@ CSettingsMenu::Revert(void)
 		else if (IsMonitorEntry(entry))
 			videoState.monitor = savedVideoState.monitor;
 #endif
+#ifdef HDR_OUTPUT
+		else if (IsHDREntry(entry))
+			videoState.hdr = savedVideoState.hdr;
+#endif
 		else if (IsMultiSamplingEntry(entry))
 			videoState.msaaLevel = savedVideoState.msaaLevel;
 		else
@@ -1007,6 +1085,12 @@ CSettingsMenu::Revert(void)
 	}
 	if (aTabs[tab].screen == MENUPAGE_CONTROLLER_PC)
 		RevertControls();
+#ifdef HDR_OUTPUT
+	if (aTabs[tab].screen == MENUPAGE_DISPLAY_SETTINGS) {
+		for (int32 i = 0; i < NUM_MENUROWS; i++)
+			SetValue(GetEntry(MENUPAGE_HDR_SETTINGS, i), aSavedHDRValues[i]);
+	}
+#endif
 
 	// The old mode is known to work, so there's no need to ask
 	if (videoState != GetVideoState() && CanChangeVideo())
@@ -1015,6 +1099,25 @@ CSettingsMenu::Revert(void)
 	FrontEndMenuManager.SaveSettings();
 	FrontEndMenuManager.SetHelperText(3);
 }
+
+#ifdef HDR_OUTPUT
+static void
+ResetHDRValues(void)
+{
+	for (int32 i = 0; i < NUM_MENUROWS; i++) {
+		float value;
+		if (GetDefault(GetEntry(MENUPAGE_HDR_SETTINGS, i), value))
+			SetValue(GetEntry(MENUPAGE_HDR_SETTINGS, i), value);
+	}
+}
+
+void
+CSettingsMenu::ResetPage(void)
+{
+	ResetHDRValues();
+	FrontEndMenuManager.SaveSettings();
+}
+#endif
 
 bool
 CSettingsMenu::Reset(void)
@@ -1042,6 +1145,10 @@ CSettingsMenu::Reset(void)
 			SetValue(entry, value);
 		else if (IsMultiSamplingEntry(entry))
 			videoState.msaaLevel = 0;
+#ifdef HDR_OUTPUT
+		else if (IsHDREntry(entry))
+			videoState.hdr = false;
+#endif
 #ifdef DISPLAY_OPTIONS
 		else if (IsRefreshRateEntry(entry)) {
 			if (CDisplayOptions::ms_nScreenMode == CDisplayOptions::SCREEN_FULLSCREEN)
@@ -1051,6 +1158,10 @@ CSettingsMenu::Reset(void)
 		}
 #endif
 	}
+#ifdef HDR_OUTPUT
+	if (screen == MENUPAGE_DISPLAY_SETTINGS)
+		ResetHDRValues();
+#endif
 #ifdef PED_CAR_DENSITY_SLIDERS
 	if (screen == MENUPAGE_GRAPHICS_SETTINGS) {
 		CIniFile::PedNumberMultiplier = CIniFile::CarNumberMultiplier = 0.6f;
@@ -1326,25 +1437,39 @@ CSettingsMenu::DrawTabs(int32 alpha)
 }
 
 #ifdef EXTRA_SETTINGS
+static void
+PrintNumber(const char *number, int32 alpha)
+{
+	SetFont(FONT_STANDARD, SMALLTEXT_X_SCALE, SMALLTEXT_Y_SCALE, CRGBA(255, 255, 255, 255), alpha, true);
+	CFont::SetRightJustifyOn();
+	PrintAscii(MENU_X_LEFT_ALIGNED(600.0f), MENU_Y(DESCRIPTION_COST_Y), number);
+	CFont::SetRightJustifyOff();
+}
+
 // Sliders don't tell their value
 static void
 DrawSliderNumber(const CMenuScreenCustom::CMenuEntry &entry, int32 alpha)
 {
+	char number[32];
 	float value;
+#ifdef HDR_OUTPUT
+	int32 nits;
+	if ((entry.m_Action == MENUACTION_CFO_SLIDER || entry.m_Action == MENUACTION_CFO_SELECT) && CHDR::GetNits(entry.m_CFO->value, nits)) {
+		sprintf(number, "Now: %d nits", nits);
+		PrintNumber(number, alpha);
+		return;
+	}
+#endif
 	if (entry.m_Action != MENUACTION_CFO_SLIDER || !CExtraSettings::GetDefault(entry.m_CFO->value, value))
 		return;
 
-	char number[32];
 	value = *(float*)entry.m_CFO->value;
 	if (entry.m_CFO->value == &CExtraSettings::ms_fFOV)
 		sprintf(number, "Now: %d degrees", (int32)(value + 0.5f));
 	else
 		sprintf(number, "Now: %d percent", (int32)(value * 100.0f + 0.5f));
 
-	SetFont(FONT_STANDARD, SMALLTEXT_X_SCALE, SMALLTEXT_Y_SCALE, CRGBA(255, 255, 255, 255), alpha, true);
-	CFont::SetRightJustifyOn();
-	PrintAscii(MENU_X_LEFT_ALIGNED(600.0f), MENU_Y(DESCRIPTION_COST_Y), number);
-	CFont::SetRightJustifyOff();
+	PrintNumber(number, alpha);
 }
 #endif
 
@@ -1352,7 +1477,11 @@ void
 CSettingsMenu::DrawDescription(void)
 {
 	int32 screen = FrontEndMenuManager.m_nCurrScreen;
-	if (!IsTab(screen) && screen != MENUPAGE_MOUSE_CONTROLS)
+	if (!IsTab(screen) && screen != MENUPAGE_MOUSE_CONTROLS
+#ifdef HDR_OUTPUT
+		&& screen != MENUPAGE_HDR_SETTINGS
+#endif
+		)
 		return;
 
 	CMenuScreenCustom::CMenuEntry &entry = GetEntry(screen, FrontEndMenuManager.m_nCurrOption);

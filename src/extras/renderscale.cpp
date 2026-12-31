@@ -7,6 +7,7 @@
 #include "postfx.h"
 #include "postprocessing.h"
 #include "renderscale.h"
+#include "hdr.h"
 
 #ifdef RW_D3D9
 namespace rwdevice = rw::d3d;
@@ -188,7 +189,14 @@ CRenderScale::End(RwCamera *cam)
 			RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
 			CPostProcessing::RenderSharpening(cam, rcasShader, FSR_SHARPNESS);
 		} else
-			CPostProcessing::DrawRaster(cam, nil, ms_pRaster, screenWidth, screenHeight, HALFPX, nil, 0);
+		{
+			PostShader shader = nil;
+			float consts[1][4] = { { 0.0f, 0.0f, 0.0f, 0.0f } };
+#ifdef HDR_OUTPUT
+			shader = CHDR::GetCopyShader();
+#endif
+			CPostProcessing::DrawRaster(cam, shader, ms_pRaster, screenWidth, screenHeight, HALFPX, consts, 1);
+		}
 	}
 
 	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nil);
