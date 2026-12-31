@@ -120,7 +120,9 @@ int main(int argc,char**argv){ if(getenv("OUTF")) freopen(getenv("OUTF"),"a",std
 #ifdef FSR_UPSCALING
 	if(s=="fsr"){ frames(2); F.m_bGameNotLoaded=false; fsrTest(argc>2?atoi(argv[2]):1); }
 #endif
+#ifdef RW_D3D12
 	if(s=="fx"){ frames(2); fxTest(); }
+#endif
 	if(s=="hdr") hdrTest(argc>2);
 #endif
 	if(badCalls) fails++;

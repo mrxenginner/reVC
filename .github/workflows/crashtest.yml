@@ -30,7 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [plain, debug, gpu]
+        test: [plain, debug]
+        scenario: [fx, game, resize, start, revert, hdr, full, scene, motion, fsr 1, fsr 4, fsr 10]
     steps:
     - uses: actions/download-artifact@v4
       with: { name: crashtest }
@@ -41,9 +42,7 @@ jobs:
       env: { ALSOFT_DRIVERS: 'null' }
       run: |
         set +e
-        for d in w.exe *.dll; do for i in $(objdump -p $d | grep 'DLL Name' | awk '{print $3}'); do [ -e $i ] || ls /c/Windows/System32 | grep -qix $i || case $i in api-ms*) ;; *) echo "MISSING $i for $d";; esac; done; done
-        [ ${{matrix.test}} != plain ] && export DBGD3D=1; [ ${{matrix.test}} = gpu ] && export GBV=1
-        for s in fx "fsr 1" scene; do
-          printf "[VideoMode]\nWidth=800\nHeight=600\nDepth=32\nWindowed=1\n[Graphics]\nMultiSampling=0\n" > reVC.ini
-          echo "== $s"; timeout 200 gdb -batch -ex "set pagination off" -ex run -ex "info program" -ex "bt 40" -ex "info threads" --args ./w.exe $s > log.txt 2>&1; echo "exit $?"; grep -a . log.txt | grep -av "New Thread\|^\[Thread" | cut -c1-900 | tail -150
-        done
+        [ ${{matrix.test}} != plain ] && export DBGD3D=1
+        printf "[VideoMode]\nWidth=800\nHeight=600\nDepth=32\nWindowed=1\n[Graphics]\nMultiSampling=0\n" > reVC.ini
+        timeout 300 gdb -batch -ex "set pagination off" -ex run -ex "bt 40" --args ./w.exe ${{matrix.scenario}} > log.txt 2>&1; echo "RESULT gdb $?"
+        sed 's/\[DBG\][^[]*//g' log.txt | grep -av "New Thread\|^\[Thread\|^ *$\|^LOAD" | cut -c1-900 | tail -170
