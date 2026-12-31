@@ -276,6 +276,18 @@ void GraphicsGoBack() {
 	FrontEndMenuManager.m_nDisplayMSAALevel = FrontEndMenuManager.m_nPrefsMSAALevel;
 }
 
+// Device uses a lower level if it can't do the one from the settings
+void UpdateMultiSamplingLevel(void) {
+	RwUInt32 level = RwD3D8EngineGetMultiSamplingLevels();
+	int8 pref = 0;
+	while (level > 1) {
+		pref++;
+		level >>= 1;
+	}
+	if (pref < FrontEndMenuManager.m_nPrefsMSAALevel)
+		FrontEndMenuManager.m_nPrefsMSAALevel = FrontEndMenuManager.m_nDisplayMSAALevel = pref;
+}
+
 void MultiSamplingButtonPress(int8 action) {
 	if (action == FEOPTION_ACTION_SELECT) {
 		if (FrontEndMenuManager.m_nDisplayMSAALevel != FrontEndMenuManager.m_nPrefsMSAALevel) {
@@ -291,8 +303,6 @@ void MultiSamplingButtonPress(int8 action) {
 		if (FrontEndMenuManager.m_bGameNotLoaded)
 #endif
 		{
-			FrontEndMenuManager.m_nDisplayMSAALevel += (action == FEOPTION_ACTION_RIGHT ? 1 : -1);
-
 			int i = 0;
 			int maxAA = RwD3D8EngineGetMaxMultiSamplingLevels();
 			while (maxAA != 1) {
@@ -300,10 +310,15 @@ void MultiSamplingButtonPress(int8 action) {
 				maxAA >>= 1;
 			}
 
-			if (FrontEndMenuManager.m_nDisplayMSAALevel < 0)
-				FrontEndMenuManager.m_nDisplayMSAALevel = i;
-			else if (FrontEndMenuManager.m_nDisplayMSAALevel > i)
-				FrontEndMenuManager.m_nDisplayMSAALevel = 0;
+			// Some graphics cards can't do all of the levels below the highest one
+			do {
+				FrontEndMenuManager.m_nDisplayMSAALevel += (action == FEOPTION_ACTION_RIGHT ? 1 : -1);
+				if (FrontEndMenuManager.m_nDisplayMSAALevel < 0)
+					FrontEndMenuManager.m_nDisplayMSAALevel = i;
+				else if (FrontEndMenuManager.m_nDisplayMSAALevel > i)
+					FrontEndMenuManager.m_nDisplayMSAALevel = 0;
+			} while (FrontEndMenuManager.m_nDisplayMSAALevel != 0 &&
+				RwD3D8EngineFindMultiSamplingLevels(1 << FrontEndMenuManager.m_nDisplayMSAALevel) != 1 << FrontEndMenuManager.m_nDisplayMSAALevel);
 		}
 	} else if (action == FEOPTION_ACTION_FOCUSLOSS) {
 #ifndef TABBED_SETTINGS_MENU // otherwise it's kept until user picks Apply or leaves the tab

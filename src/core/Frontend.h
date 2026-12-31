@@ -881,6 +881,10 @@ VALIDATE_SIZE(CMenuManager, 0x688);
 
 extern CMenuManager FrontEndMenuManager;
 
+#ifdef MULTISAMPLING
+void UpdateMultiSamplingLevel(void);
+#endif
+
 #endif
 
 #endif // __GTA_FRONTEND_H__

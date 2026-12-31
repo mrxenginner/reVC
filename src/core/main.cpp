@@ -532,6 +532,10 @@ Initialise3D(void *param)
 	{
 		POP_MEMID();
 
+#ifdef MULTISAMPLING
+		UpdateMultiSamplingLevel();
+#endif
+
 #ifdef DEBUGMENU
 		DebugMenuInit();
 		DebugMenuPopulate();

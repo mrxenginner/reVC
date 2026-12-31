@@ -907,6 +907,10 @@ ChangeVideoModeInGame(RwInt32 subSystem, RwInt32 videoMode)
 	if (!changed)
 		return FALSE;
 
+#ifdef MULTISAMPLING
+	UpdateMultiSamplingLevel();
+#endif
+
 	if (PSGLOBAL(fullScreen))
 	{
 		// D3D should have done it already
