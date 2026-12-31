@@ -96,6 +96,7 @@ mysrand(unsigned int seed)
 #include "frontendoption.h"
 #include "settingsmenu.h"
 #include "extrasettings.h"
+#include "displayoptions.h"
 
 
 
@@ -745,6 +746,20 @@ bool LoadINISettings()
 	}
 #endif
 
+#ifdef DISPLAY_OPTIONS
+	int8 windowed = FrontEndMenuManager.m_nPrefsWindowed;
+	int8 borderless = false;
+	if (migrate && ReadIniIfExists("FrontendOptions", "Windowed", &windowed, 0, 1))
+		cfg["FrontendOptions"].remove("Windowed");
+	else
+		ReadIniIfExists("VideoMode", "Windowed", &windowed, 0, 1);
+	ReadIniIfExists("VideoMode", "Borderless", &borderless, 0, 1);
+	ReadIniIfExists("VideoMode", "RefreshRate", &CDisplayOptions::ms_nRefreshRate, 0, 1000);
+	ReadIniIfExists("Graphics", "HalfVSync", &CDisplayOptions::ms_bHalfVSync, 0, 1);
+	FrontEndMenuManager.m_nPrefsWindowed = windowed;
+	CDisplayOptions::SettingsLoaded(borderless != 0);
+#endif
+
 	// Fetched in above block, but needs evaluation
 #ifdef MULTISAMPLING
 	// This is a power of two. Highest sample count is 32 on OpenGL and 16 on D3D
@@ -777,6 +792,13 @@ void SaveINISettings()
 	StoreIni("VideoMode", "Height", FrontEndMenuManager.m_nPrefsHeight);
 	StoreIni("VideoMode", "Depth", FrontEndMenuManager.m_nPrefsDepth);
 	StoreIni("VideoMode", "Subsystem", FrontEndMenuManager.m_nPrefsSubsystem);
+#ifdef DISPLAY_OPTIONS
+	// Borderless is saved as windowed too, so older versions open a window
+	StoreIni("VideoMode", "Windowed", FrontEndMenuManager.m_nPrefsWindowed);
+	StoreIni("VideoMode", "Borderless", CDisplayOptions::IsBorderless());
+	StoreIni("VideoMode", "RefreshRate", CDisplayOptions::ms_nRefreshRate);
+	StoreIni("Graphics", "HalfVSync", CDisplayOptions::ms_bHalfVSync);
+#endif
 	// Windowed mode is loaded below in CUSTOM_FRONTEND_OPTIONS section
 #else
 	StoreIni("Graphics", "VideoMode", FrontEndMenuManager.m_nDisplayVideoMode);

@@ -32,6 +32,7 @@
 #include "Population.h"
 #include "settingsmenu.h"
 #include "extrasettings.h"
+#include "displayoptions.h"
 
 // Menu screens array is at the bottom of the file.
 
@@ -39,7 +40,13 @@
 
 #ifdef CUSTOM_FRONTEND_OPTIONS
 
-#if defined(IMPROVED_VIDEOMODE) && !defined(GTA_HANDHELD)
+#ifdef DISPLAY_OPTIONS // these are saved in re3.cpp
+	#define VIDEOMODE_SELECTOR \
+		MENUACTION_CFO_DYNAMIC, "FEM_RFR", { new CCFODynamic(nil, nil, nil, CDisplayOptions::DrawRefreshRate, CDisplayOptions::ChangeRefreshRate) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SELECT, "FEM_SCF", { new CCFOSelect(&CDisplayOptions::ms_nScreenMode, nil, nil, screenModes, ARRAY_SIZE(screenModes), true, ScreenModeAfterChange, true) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_DYNAMIC, "FEM_MON", { new CCFODynamic(nil, nil, nil, CDisplayOptions::DrawMonitor, CDisplayOptions::ChangeMonitor) }, 0, 0, MENUALIGN_LEFT,
+	#define VSYNC_SELECTOR MENUACTION_CFO_DYNAMIC, "FEM_VSC", { new CCFODynamic(nil, nil, nil, CDisplayOptions::DrawVSync, CDisplayOptions::ChangeVSync) }, 0, 0, MENUALIGN_LEFT,
+#elif defined(IMPROVED_VIDEOMODE) && !defined(GTA_HANDHELD)
 	#define VIDEOMODE_SELECTOR MENUACTION_CFO_SELECT, "FEM_SCF", { new CCFOSelect((int8*)&FrontEndMenuManager.m_nPrefsWindowed, "VideoMode", "Windowed", screenModes, 2, true, ScreenModeAfterChange, true) }, 0, 0, MENUALIGN_LEFT,
 #else
 	#define VIDEOMODE_SELECTOR
@@ -320,7 +327,11 @@ wchar* MultiSamplingDraw(bool *disabled, bool userHovering) {
 #endif
 
 #ifdef IMPROVED_VIDEOMODE
+#ifdef DISPLAY_OPTIONS
+const char* screenModes[] = { "FED_FLS", "FED_WND", "FED_BRL" }; // same order as in CDisplayOptions
+#else
 const char* screenModes[] = { "FED_FLS", "FED_WND" };
+#endif
 void ScreenModeAfterChange(int8 before, int8 after)
 {
 	_psSelectScreenVM(FrontEndMenuManager.m_nPrefsVideoMode); // apply same resolution
@@ -546,7 +557,9 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_SCREENRES,	"FED_RES", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 		VIDEOMODE_SELECTOR
 		MENUACTION_WIDESCREEN,	"FED_WIS", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
-#ifdef LEGACY_MENU_OPTIONS
+#ifdef DISPLAY_OPTIONS
+		VSYNC_SELECTOR
+#elif defined LEGACY_MENU_OPTIONS
 		MENUACTION_FRAMESYNC,	"FEM_VSC", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 #endif
 		MENUACTION_FRAMELIMIT,	"FEM_FRM", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,

@@ -36,6 +36,7 @@
 #include "User.h"
 #include "sampman.h"
 #include "settingsmenu.h"
+#include "displayoptions.h"
 
 // Similar story to Hud.cpp:
 // Game has colors inlined in code.
@@ -1299,8 +1300,15 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 				case MENUACTION_SCREENRES:
 					AsciiToUnicode(_psGetVideoModeList()[m_nDisplayVideoMode], unicodeTemp);
 					rightText = unicodeTemp;
+#ifdef DISPLAY_OPTIONS
+					// Always as large as the monitor
+					if (CDisplayOptions::GetDisplayedScreenMode() == CDisplayOptions::SCREEN_BORDERLESS)
+						rightText = CDisplayOptions::GetBorderlessSizeText();
 
+					if (!CDisplayOptions::CanChangeVideo() || CDisplayOptions::GetDisplayedScreenMode() == CDisplayOptions::SCREEN_BORDERLESS) {
+#else
 					if (!m_bGameNotLoaded) {
+#endif
 						CFont::SetColor(CRGBA(DARKMENUOPTION_COLOR.r, DARKMENUOPTION_COLOR.g, DARKMENUOPTION_COLOR.b, FadeIn(255)));
 					}
 					break;
@@ -5181,7 +5189,11 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
 				break;
 #endif
 			case MENUACTION_SCREENRES:
+#ifdef DISPLAY_OPTIONS
+				if (CDisplayOptions::CanChangeVideo() && CDisplayOptions::GetDisplayedScreenMode() != CDisplayOptions::SCREEN_BORDERLESS) {
+#else
 				if (m_bGameNotLoaded) {
+#endif
 					RwChar** videoMods = _psGetVideoModeList();
 					if (changeAmount > 0) {
 						do {

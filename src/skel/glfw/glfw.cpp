@@ -44,6 +44,7 @@ long _dwOperatingSystemVersion;
 #include "DMAudio.h"
 #include "ControllerConfig.h"
 #include "Frontend.h"
+#include "displayoptions.h"
 #include "Game.h"
 #include "PCSave.h"
 #include "MemoryCard.h"
@@ -200,6 +201,9 @@ psCameraBeginUpdate(RwCamera *camera)
 void
 psCameraShowRaster(RwCamera *camera)
 {
+#ifdef DISPLAY_OPTIONS
+	RwCameraShowRaster(camera, PSGLOBAL(window), CDisplayOptions::GetFlipFlags());
+#else
 #ifdef LEGACY_MENU_OPTIONS
 	if (FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive)
 #else
@@ -208,6 +212,7 @@ psCameraShowRaster(RwCamera *camera)
 		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPWAITVSYNC);
 	else
 		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPDONTWAIT);
+#endif
 
 	return;
 }
@@ -688,7 +693,12 @@ void _psSelectScreenVM(RwInt32 videoMode)
 	
 	FrontEndMenuManager.UnloadTextures();
 	
+#ifdef DISPLAY_OPTIONS
+	_psFreeVideoModeList(); // other monitors have other modes
+	if (!_psSetVideoMode(FrontEndMenuManager.m_nPrefsSubsystem, videoMode))
+#else
 	if (!_psSetVideoMode(RwEngineGetCurrentSubSystem(), videoMode))
+#endif
 	{
 		RsGlobal.quit = TRUE;
 
@@ -794,6 +804,10 @@ psSelectDevice()
 #endif
 	}
 	
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::CheckMonitorAndMode(GcurSel, GcurSelVM);
+#endif
+
 	/* Set the driver to use the correct sub system */
 	if (!RwEngineSetSubSystem(GcurSel))
 	{
@@ -802,6 +816,9 @@ psSelectDevice()
 
 #ifdef IMPROVED_VIDEOMODE
 	FrontEndMenuManager.m_nPrefsSubsystem = GcurSel;
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::DeviceSelected(GcurSel);
+#endif
 #endif
 
 #ifndef IMPROVED_VIDEOMODE
@@ -849,7 +866,8 @@ psSelectDevice()
 		}
 	}
 #else
-	if ( !useDefault )
+	// Mode isn't known if monitor has changed
+	if (!useDefault || GcurSelVM < 0 || GcurSelVM >= RwEngineGetNumVideoModes())
 	{
 		if(FrontEndMenuManager.m_nPrefsWidth == 0 ||
 		   FrontEndMenuManager.m_nPrefsHeight == 0 ||
@@ -930,6 +948,10 @@ psSelectDevice()
 		FrontEndMenuManager.m_nCurrOption = 0;
 #endif
 	
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::SetEngineRefreshRate();
+#endif
+
 	/* Set up the video mode and set the apps window
 	* dimensions to match */
 	if (!RwEngineSetVideoMode(GcurSelVM))
@@ -968,6 +990,14 @@ psSelectDevice()
 		RsGlobal.height = FrontEndMenuManager.m_nPrefsHeight;
 		
 		PSGLOBAL(fullScreen) = !FrontEndMenuManager.m_nPrefsWindowed;
+
+#ifdef DISPLAY_OPTIONS
+	int32 monitorX, monitorY, monitorWidth, monitorHeight;
+	if (CDisplayOptions::IsBorderless() && CDisplayOptions::GetMonitorRect(GcurSel, monitorX, monitorY, monitorWidth, monitorHeight)) {
+		RsGlobal.maximumWidth = RsGlobal.width = monitorWidth;
+		RsGlobal.maximumHeight = RsGlobal.height = monitorHeight;
+	}
+#endif
 #endif
 
 #ifdef MULTISAMPLING
@@ -1099,6 +1129,38 @@ bool _InputMouseNeedsExclusive()
 	return !(vm.flags & rwVIDEOMODEEXCLUSIVE) || lastCursorMode == GLFW_CURSOR_HIDDEN;
 }
 
+#ifdef DISPLAY_OPTIONS
+static void
+PlaceWindowOnMonitor(void)
+{
+	int32 monitorX, monitorY, monitorWidth, monitorHeight;
+	if (CDisplayOptions::ms_nScreenMode == CDisplayOptions::SCREEN_FULLSCREEN || !CDisplayOptions::GetMonitorRect(GcurSel, monitorX, monitorY, monitorWidth, monitorHeight))
+		return;
+
+	if (CDisplayOptions::IsBorderless()) {
+#ifdef _WIN32
+		// GLFW's full screen window is always on top of the others here, so it wouldn't be any better than the real one
+		glfwSetWindowAttrib(PSGLOBAL(window), GLFW_DECORATED, GLFW_FALSE);
+		glfwSetWindowPos(PSGLOBAL(window), monitorX, monitorY);
+		glfwSetWindowSize(PSGLOBAL(window), monitorWidth, monitorHeight);
+#else
+		// Panels and docks only make room for full screen windows. Mode stays the same.
+		int numMonitors;
+		GLFWmonitor **monitors = glfwGetMonitors(&numMonitors);
+		if (GcurSel < numMonitors) {
+			const GLFWvidmode *mode = glfwGetVideoMode(monitors[GcurSel]);
+			glfwSetWindowAttrib(PSGLOBAL(window), GLFW_AUTO_ICONIFY, GLFW_FALSE);
+			// Some window managers use the monitor the window is on already
+			glfwSetWindowSize(PSGLOBAL(window), 640, 480);
+			glfwSetWindowPos(PSGLOBAL(window), monitorX, monitorY);
+			glfwSetWindowMonitor(PSGLOBAL(window), monitors[GcurSel], 0, 0, mode->width, mode->height, mode->refreshRate);
+		}
+#endif
+	} else if (GcurSel != 0) // desktop picks the place on the first one
+		glfwSetWindowPos(PSGLOBAL(window), monitorX + Max(0, (monitorWidth - RsGlobal.maximumWidth) / 2), monitorY + Max(0, (monitorHeight - RsGlobal.maximumHeight) / 2));
+}
+#endif
+
 void psPostRWinit(void)
 {
 	RwVideoMode vm;
@@ -1122,6 +1184,9 @@ void psPostRWinit(void)
 
 	if(!(vm.flags & rwVIDEOMODEEXCLUSIVE))
 		glfwSetWindowSize(PSGLOBAL(window), RsGlobal.maximumWidth, RsGlobal.maximumHeight);
+#ifdef DISPLAY_OPTIONS
+	PlaceWindowOnMonitor();
+#endif
 
 	// Make sure all keys are released
 	CPad::GetPad(0)->Clear(true);

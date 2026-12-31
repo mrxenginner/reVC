@@ -98,6 +98,7 @@ static psGlobalType PsGlobal;
 #include "DMAudio.h"
 #include "ControllerConfig.h"
 #include "Frontend.h"
+#include "displayoptions.h"
 #include "Game.h"
 #include "PCSave.h"
 #include "AnimViewer.h"
@@ -243,6 +244,9 @@ psCameraBeginUpdate(RwCamera *camera)
 void
 psCameraShowRaster(RwCamera *camera)
 {
+#ifdef DISPLAY_OPTIONS
+	RwCameraShowRaster(camera, PSGLOBAL(window), CDisplayOptions::GetFlipFlags());
+#else
 #ifdef LEGACY_MENU_OPTIONS
 	if (FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive)
 #else
@@ -251,6 +255,7 @@ psCameraShowRaster(RwCamera *camera)
 		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPWAITVSYNC);
 	else
 		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPDONTWAIT);
+#endif
 
 	return;
 }
@@ -887,7 +892,12 @@ void _psSelectScreenVM(RwInt32 videoMode)
 	
 	FrontEndMenuManager.UnloadTextures();
 	
+#ifdef DISPLAY_OPTIONS
+	_psFreeVideoModeList(); // other monitors have other modes
+	if (!_psSetVideoMode(FrontEndMenuManager.m_nPrefsSubsystem, videoMode))
+#else
 	if ( !_psSetVideoMode(RwEngineGetCurrentSubSystem(), videoMode) )
+#endif
 	{
 		RsGlobal.quit = TRUE;
 		
@@ -1472,6 +1482,10 @@ psSelectDevice()
 #endif
 	}
 	
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::CheckMonitorAndMode(GcurSel, GcurSelVM);
+#endif
+
 	/* Set the driver to use the correct sub system */
 	if (!RwEngineSetSubSystem(GcurSel))
 	{
@@ -1480,6 +1494,9 @@ psSelectDevice()
 
 #ifdef IMPROVED_VIDEOMODE
 	FrontEndMenuManager.m_nPrefsSubsystem = GcurSel;
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::DeviceSelected(GcurSel);
+#endif
 #endif
 
 #ifndef IMPROVED_VIDEOMODE
@@ -1527,7 +1544,8 @@ psSelectDevice()
 		}
 	}
 #else
-	if ( !useDefault )
+	// Mode isn't known if monitor has changed
+	if (!useDefault || GcurSelVM < 0 || GcurSelVM >= RwEngineGetNumVideoModes())
 	{
 		if(FrontEndMenuManager.m_nPrefsWidth == 0 ||
 			FrontEndMenuManager.m_nPrefsHeight == 0 ||
@@ -1537,10 +1555,14 @@ psSelectDevice()
 			FrontEndMenuManager.m_nPrefsHeight = GetSystemMetrics(SM_CYSCREEN);
 			FrontEndMenuManager.m_nPrefsDepth = 32;
 			FrontEndMenuManager.m_nPrefsWindowed = 0;
+#ifdef DISPLAY_OPTIONS
+			CDisplayOptions::SetScreenMode(CDisplayOptions::SCREEN_FULLSCREEN);
+#endif
 		}
 
 		// Find the videomode that best fits what we got from the settings file
 		RwInt32 bestFsMode = -1;
+		RwInt32 firstFsMode = -1;
 		RwInt32 bestWidth = -1;
 		RwInt32 bestHeight = -1;
 		RwInt32 bestDepth = -1;
@@ -1550,6 +1572,8 @@ psSelectDevice()
 			if (!(vm.flags & rwVIDEOMODEEXCLUSIVE)) {
 				bestWndMode = GcurSelVM;
 			} else {
+				if (firstFsMode < 0)
+					firstFsMode = GcurSelVM;
 				// try the largest one that isn't larger than what we wanted
 				if (vm.width >= bestWidth && vm.width <= FrontEndMenuManager.m_nPrefsWidth &&
 					vm.height >= bestHeight && vm.height <= FrontEndMenuManager.m_nPrefsHeight &&
@@ -1561,6 +1585,10 @@ psSelectDevice()
 				}
 			}
 		}
+
+		// This monitor doesn't have anything that small
+		if(bestFsMode < 0)
+			bestFsMode = firstFsMode;
 
 		if(bestFsMode < 0){
 			MessageBox(nil, "Cannot find desired video mode", "GTA: Vice City", MB_OK);
@@ -1592,6 +1620,10 @@ psSelectDevice()
 		FrontEndMenuManager.m_nCurrOption = 0;
 #endif
 	
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::SetEngineRefreshRate();
+#endif
+
 	/* Set up the video mode and set the apps window
 	* dimensions to match */
 	if (!RwEngineSetVideoMode(GcurSelVM))
@@ -1642,13 +1674,31 @@ psSelectDevice()
 		AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
 
 		// center it
+#ifdef DISPLAY_OPTIONS
+		int32 monitorX = 0;
+		int32 monitorY = 0;
+		int32 monitorWidth = GetSystemMetrics(SM_CXSCREEN);
+		int32 monitorHeight = GetSystemMetrics(SM_CYSCREEN);
+		CDisplayOptions::GetMonitorRect(GcurSel, monitorX, monitorY, monitorWidth, monitorHeight);
+		int spaceX = monitorX*2 + monitorWidth - (rect.right-rect.left);
+		int spaceY = monitorY*2 + monitorHeight - (rect.bottom-rect.top);
+
+		if (CDisplayOptions::IsBorderless()) {
+			SetWindowLong(PSGLOBAL(window), GWL_STYLE, WS_VISIBLE | WS_POPUP);
+			SetWindowPos(PSGLOBAL(window), HWND_NOTOPMOST, monitorX, monitorY, monitorWidth, monitorHeight, SWP_FRAMECHANGED);
+		} else {
+#else
 		int spaceX = GetSystemMetrics(SM_CXSCREEN) - (rect.right-rect.left);
 		int spaceY = GetSystemMetrics(SM_CYSCREEN) - (rect.bottom-rect.top);
+#endif
 
 		SetWindowLong(PSGLOBAL(window), GWL_STYLE, WS_VISIBLE | WS_OVERLAPPEDWINDOW);
 		SetWindowPos(PSGLOBAL(window), HWND_NOTOPMOST, spaceX/2, spaceY/2,
 			(rect.right - rect.left),
 			(rect.bottom - rect.top), 0);
+#ifdef DISPLAY_OPTIONS
+		}
+#endif
 
 		// Have to get actual size because the window perhaps didn't fit
 		GetClientRect(PSGLOBAL(window), &rect);

@@ -24,6 +24,7 @@ long _dwOperatingSystemVersion;
 #include "DMAudio.h"
 #include "ControllerConfig.h"
 #include "Frontend.h"
+#include "displayoptions.h"
 #include "Game.h"
 #include "PCSave.h"
 #include "MemoryCard.h"
@@ -125,6 +126,9 @@ psCameraBeginUpdate(RwCamera *camera)
 void
 psCameraShowRaster(RwCamera *camera)
 {
+#ifdef DISPLAY_OPTIONS
+    RwCameraShowRaster(camera, PSGLOBAL(window), CDisplayOptions::GetFlipFlags());
+#else
 #ifdef LEGACY_MENU_OPTIONS
     if (FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive)
 #else
@@ -133,6 +137,7 @@ psCameraShowRaster(RwCamera *camera)
         RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPWAITVSYNC);
     else
         RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPDONTWAIT);
+#endif
 
     return;
 }
@@ -450,7 +455,12 @@ void _psSelectScreenVM(RwInt32 videoMode)
 
     FrontEndMenuManager.UnloadTextures();
 
+#ifdef DISPLAY_OPTIONS
+    _psFreeVideoModeList(); // other monitors have other modes
+    if (!_psSetVideoMode(FrontEndMenuManager.m_nPrefsSubsystem, videoMode))
+#else
     if (!_psSetVideoMode(RwEngineGetCurrentSubSystem(), videoMode))
+#endif
     {
         RsGlobal.quit = TRUE;
         printf("ERROR: Failed to select new screen resolution\n");
@@ -504,6 +514,10 @@ psSelectDevice()
 #endif
     }
 
+#ifdef DISPLAY_OPTIONS
+    CDisplayOptions::CheckMonitorAndMode(GcurSel, GcurSelVM);
+#endif
+
     /* Set the driver to use the correct sub system */
     if (!RwEngineSetSubSystem(GcurSel))
     {
@@ -512,6 +526,9 @@ psSelectDevice()
 
 #ifdef IMPROVED_VIDEOMODE
     FrontEndMenuManager.m_nPrefsSubsystem = GcurSel;
+#ifdef DISPLAY_OPTIONS
+    CDisplayOptions::DeviceSelected(GcurSel);
+#endif
 #endif
 
 #ifndef IMPROVED_VIDEOMODE
@@ -559,7 +576,8 @@ psSelectDevice()
 		}
 	}
 #else
-    if (!useDefault)
+    // Mode isn't known if monitor has changed
+    if (!useDefault || GcurSelVM < 0 || GcurSelVM >= RwEngineGetNumVideoModes())
     {
         if(FrontEndMenuManager.m_nPrefsWidth == 0 ||
            FrontEndMenuManager.m_nPrefsHeight == 0 ||
@@ -575,6 +593,9 @@ psSelectDevice()
             }
             FrontEndMenuManager.m_nPrefsDepth = 32;
             FrontEndMenuManager.m_nPrefsWindowed = 0;
+#ifdef DISPLAY_OPTIONS
+            CDisplayOptions::SetScreenMode(CDisplayOptions::SCREEN_FULLSCREEN);
+#endif
         }
 
         // Find the videomode that best fits what we got from the settings file
@@ -637,6 +658,10 @@ psSelectDevice()
         FrontEndMenuManager.m_nCurrOption = 0;
 #endif
 
+#ifdef DISPLAY_OPTIONS
+    CDisplayOptions::SetEngineRefreshRate();
+#endif
+
     /* Set up the video mode and set the apps window
     * dimensions to match */
     if (!RwEngineSetVideoMode(GcurSelVM))
@@ -675,6 +700,14 @@ psSelectDevice()
     RsGlobal.height = FrontEndMenuManager.m_nPrefsHeight;
 
     PSGLOBAL(fullScreen) = !FrontEndMenuManager.m_nPrefsWindowed;
+
+#ifdef DISPLAY_OPTIONS
+    int32 monitorX, monitorY, monitorWidth, monitorHeight;
+    if (CDisplayOptions::IsBorderless() && CDisplayOptions::GetMonitorRect(GcurSel, monitorX, monitorY, monitorWidth, monitorHeight)) {
+        RsGlobal.maximumWidth = RsGlobal.width = monitorWidth;
+        RsGlobal.maximumHeight = RsGlobal.height = monitorHeight;
+    }
+#endif
 #endif
 
 #ifdef MULTISAMPLING
@@ -748,6 +781,14 @@ void psPostRWinit(void)
     _InputInitialiseJoys();
     _InputInitialiseMouse(false);
 
+#ifdef DISPLAY_OPTIONS
+    if (CDisplayOptions::IsBorderless()) {
+        // librw has already put the window on the right monitor
+        SDL_SetWindowFullscreenMode(PSGLOBAL(window), nullptr);
+        SDL_SetWindowFullscreen(PSGLOBAL(window), true);
+        SDL_SyncWindow(PSGLOBAL(window));
+    } else
+#endif
     if(!(vm.flags & rwVIDEOMODEEXCLUSIVE)) {
         SDL_SetWindowSize(PSGLOBAL(window), RsGlobal.maximumWidth, RsGlobal.maximumHeight);
         SDL_SyncWindow(PSGLOBAL(window));

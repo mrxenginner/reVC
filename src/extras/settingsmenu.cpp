@@ -9,6 +9,7 @@
 #include "Frontend.h"
 #include "settingsmenu.h"
 #include "extrasettings.h"
+#include "displayoptions.h"
 #include "Font.h"
 #include "Text.h"
 #include "Timer.h"
@@ -110,6 +111,13 @@ static SettingsText aTexts[] = {
 	{ "FEV_PSN", "PLAYSTATION" },
 	{ "FEV_NSW", "SWITCH" },
 #endif
+#ifdef DISPLAY_OPTIONS
+	{ "FEM_RFR", "REFRESH RATE" },
+	{ "FEM_MON", "MONITOR" },
+	{ "FED_BRL", "BORDERLESS" },
+	{ "FEV_AUT", "AUTO" },
+	{ "FEV_HLF", "HALF" },
+#endif
 };
 
 enum
@@ -144,9 +152,19 @@ struct SettingsDescription
 static const SettingsDescription aDescriptions[] = {
 	// Display
 	{ "FED_RES", SETTING_APPLY_MAINMENU, COST_HIGH, COST_NONE, COST_MEDIUM, "Size of the picture. Higher is sharper." },
+#ifdef DISPLAY_OPTIONS
+	{ "FEM_RFR", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "How often the monitor shows a new picture. Only for full screen." },
+	{ "FEM_SCF", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "Borderless fills the monitor and makes it quicker to switch to other programs." },
+	{ "FEM_MON", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "The monitor the game is shown on. Locked if there is only one." },
+#else
 	{ "FEM_SCF", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "Runs the game on the full screen or in a window." },
+#endif
 	{ "FED_WIS", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "Shape of the picture. Auto follows the resolution." },
+#ifdef DISPLAY_OPTIONS
+	{ "FEM_VSC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Stops tearing by waiting for the screen. Half is 30 frames on a 60 Hz screen." },
+#else
 	{ "FEM_VSC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Stops tearing by waiting for the screen. Controls can feel slightly slower." },
+#endif
 #ifdef EXTRA_SETTINGS
 	{ "FEM_FRM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Keeps the frame rate at or below the frame rate cap." },
 	{ "FEM_FRC", SETTING_LIVE, COST_HIGH, COST_HIGH, COST_NONE, "Used if the frame limiter is on. 30 is what the game was made for." },
@@ -269,12 +287,40 @@ IsMultiSamplingEntry(const CMenuScreenCustom::CMenuEntry &entry)
 static bool
 IsWindowedEntry(const CMenuScreenCustom::CMenuEntry &entry)
 {
+#ifdef DISPLAY_OPTIONS
+	return entry.m_Action == MENUACTION_CFO_SELECT && entry.m_CFO->value == &CDisplayOptions::ms_nScreenMode;
+#else
 	return entry.m_Action == MENUACTION_CFO_SELECT && entry.m_CFO->value == &FrontEndMenuManager.m_nPrefsWindowed;
+#endif
 }
+
+#ifdef DISPLAY_OPTIONS
+static bool
+IsRefreshRateEntry(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	return entry.m_Action == MENUACTION_CFO_DYNAMIC && entry.m_CFODynamic->drawFunc == CDisplayOptions::DrawRefreshRate;
+}
+
+static bool
+IsMonitorEntry(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	return entry.m_Action == MENUACTION_CFO_DYNAMIC && entry.m_CFODynamic->drawFunc == CDisplayOptions::DrawMonitor;
+}
+
+static bool
+IsVSyncEntry(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	return entry.m_Action == MENUACTION_CFO_DYNAMIC && entry.m_CFODynamic->drawFunc == CDisplayOptions::DrawVSync;
+}
+#endif
 
 static bool
 IsVideoEntry(const CMenuScreenCustom::CMenuEntry &entry)
 {
+#ifdef DISPLAY_OPTIONS
+	if (IsRefreshRateEntry(entry) || IsMonitorEntry(entry))
+		return true;
+#endif
 	return entry.m_Action == MENUACTION_SCREENRES || IsWindowedEntry(entry) || IsMultiSamplingEntry(entry);
 }
 
@@ -290,6 +336,12 @@ IsPending(const CMenuScreenCustom::CMenuEntry &entry)
 	if (IsMultiSamplingEntry(entry))
 		return FrontEndMenuManager.m_nDisplayMSAALevel != FrontEndMenuManager.m_nPrefsMSAALevel;
 #endif
+#ifdef DISPLAY_OPTIONS
+	if (IsRefreshRateEntry(entry))
+		return CDisplayOptions::IsRefreshRatePending();
+	if (IsMonitorEntry(entry))
+		return CDisplayOptions::IsMonitorPending();
+#endif
 	if (entry.m_Action == MENUACTION_CFO_SELECT && entry.m_CFOSelect->onlyApplyOnEnter)
 		return entry.m_CFOSelect->displayedValue != *(int8*)entry.m_CFO->value;
 	return false;
@@ -299,12 +351,15 @@ IsPending(const CMenuScreenCustom::CMenuEntry &entry)
 
 struct VideoState
 {
-	int32 mode;
-	int32 windowed;
+	int32 mode; // -1 = find it by size, after changing the monitor
+	int32 width, height, depth;
+	int32 screenMode;
+	int32 monitor;
+	int32 refreshRate;
 	int8 msaaLevel;
 
 	bool operator!=(const VideoState &other) const {
-		return mode != other.mode || windowed != other.windowed || msaaLevel != other.msaaLevel;
+		return mode != other.mode || screenMode != other.screenMode || msaaLevel != other.msaaLevel || monitor != other.monitor || refreshRate != other.refreshRate;
 	}
 };
 
@@ -319,7 +374,17 @@ GetVideoState(void)
 {
 	VideoState state;
 	state.mode = FrontEndMenuManager.m_nPrefsVideoMode;
-	state.windowed = FrontEndMenuManager.m_nPrefsWindowed;
+	state.width = FrontEndMenuManager.m_nPrefsWidth;
+	state.height = FrontEndMenuManager.m_nPrefsHeight;
+	state.depth = FrontEndMenuManager.m_nPrefsDepth;
+	state.monitor = FrontEndMenuManager.m_nPrefsSubsystem;
+#ifdef DISPLAY_OPTIONS
+	state.screenMode = CDisplayOptions::ms_nScreenMode;
+	state.refreshRate = CDisplayOptions::ms_nRefreshRate;
+#else
+	state.screenMode = FrontEndMenuManager.m_nPrefsWindowed;
+	state.refreshRate = 0;
+#endif
 #ifdef MULTISAMPLING
 	state.msaaLevel = FrontEndMenuManager.m_nPrefsMSAALevel;
 #else
@@ -331,8 +396,20 @@ GetVideoState(void)
 static void
 SetVideoState(const VideoState &state)
 {
+#ifdef DISPLAY_OPTIONS
+	if (state.mode >= 0)
+		FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode = state.mode;
+	FrontEndMenuManager.m_nPrefsWidth = state.width;
+	FrontEndMenuManager.m_nPrefsHeight = state.height;
+	FrontEndMenuManager.m_nPrefsDepth = state.depth;
+	FrontEndMenuManager.m_nPrefsSubsystem = state.monitor;
+	CDisplayOptions::SetScreenMode(state.screenMode);
+	CDisplayOptions::ms_nRefreshRate = state.refreshRate;
+	CDisplayOptions::DiscardPending();
+#else
 	FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode = state.mode;
-	FrontEndMenuManager.m_nPrefsWindowed = state.windowed;
+	FrontEndMenuManager.m_nPrefsWindowed = state.screenMode;
+#endif
 #ifdef MULTISAMPLING
 	FrontEndMenuManager.m_nPrefsMSAALevel = FrontEndMenuManager.m_nDisplayMSAALevel = state.msaaLevel;
 #endif
@@ -350,6 +427,13 @@ SetVideoState(const VideoState &state)
 static bool
 GetValue(const CMenuScreenCustom::CMenuEntry &entry, float &value)
 {
+#ifdef DISPLAY_OPTIONS
+	if (IsVSyncEntry(entry)) {
+		value = CDisplayOptions::GetVSync();
+		return true;
+	}
+#endif
+
 	switch (entry.m_Action) {
 	case MENUACTION_BRIGHTNESS: value = FrontEndMenuManager.m_PrefsBrightness; break;
 	case MENUACTION_DRAWDIST: value = FrontEndMenuManager.m_PrefsLOD; break;
@@ -383,6 +467,13 @@ SetValue(CMenuScreenCustom::CMenuEntry &entry, float value)
 	float oldValue;
 	if (!GetValue(entry, oldValue) || oldValue == value)
 		return;
+
+#ifdef DISPLAY_OPTIONS
+	if (IsVSyncEntry(entry)) {
+		CDisplayOptions::SetVSync(value);
+		return;
+	}
+#endif
 
 	switch (entry.m_Action) {
 	case MENUACTION_BRIGHTNESS:
@@ -548,6 +639,13 @@ GetDefault(const CMenuScreenCustom::CMenuEntry &entry, float &value)
 		return true;
 #endif
 
+#ifdef DISPLAY_OPTIONS
+	if (IsVSyncEntry(entry)) {
+		value = CDisplayOptions::VSYNC_ON;
+		return true;
+	}
+#endif
+
 	switch (entry.m_Action) {
 	case MENUACTION_BRIGHTNESS: value = 256.0f; return true;
 	case MENUACTION_DRAWDIST: value = 1.2f; return true;
@@ -668,6 +766,10 @@ CSettingsMenu::DiscardPendingChanges(void)
 		else if (IsMultiSamplingEntry(entry))
 			FrontEndMenuManager.m_nDisplayMSAALevel = FrontEndMenuManager.m_nPrefsMSAALevel;
 #endif
+#ifdef DISPLAY_OPTIONS
+		else if (IsRefreshRateEntry(entry) || IsMonitorEntry(entry))
+			CDisplayOptions::DiscardPending();
+#endif
 		else
 			entry.m_CFOSelect->displayedValue = entry.m_CFOSelect->lastSavedValue = *(int8*)entry.m_CFO->value;
 	}
@@ -692,6 +794,19 @@ CSettingsMenu::Apply(void)
 
 	VideoState videoState = GetVideoState();
 	bool settingRefused = false;
+#ifdef DISPLAY_OPTIONS
+	// Has to be known before anything else changes. A new monitor has its own list of modes, look for the same size there.
+	if (CDisplayOptions::IsRefreshRatePending() || CDisplayOptions::IsMonitorPending() || FrontEndMenuManager.m_nDisplayVideoMode != FrontEndMenuManager.m_nPrefsVideoMode)
+		videoState.refreshRate = CDisplayOptions::GetWantedRefreshRate();
+	if (CDisplayOptions::IsMonitorPending()) {
+		RwVideoMode vm;
+		RwEngineGetVideoModeInfo(&vm, FrontEndMenuManager.m_nDisplayVideoMode);
+		videoState.width = vm.width;
+		videoState.height = vm.height;
+		videoState.depth = vm.depth;
+		videoState.monitor = CDisplayOptions::ms_nDisplayMonitor;
+	}
+#endif
 
 	for (int32 i = 0; i < NUM_MENUROWS; i++) {
 		CMenuScreenCustom::CMenuEntry &entry = GetEntry(FrontEndMenuManager.m_nCurrScreen, i);
@@ -704,8 +819,12 @@ CSettingsMenu::Apply(void)
 		else if (IsMultiSamplingEntry(entry))
 			videoState.msaaLevel = FrontEndMenuManager.m_nDisplayMSAALevel;
 #endif
+#ifdef DISPLAY_OPTIONS
+		else if (IsRefreshRateEntry(entry) || IsMonitorEntry(entry))
+			continue; // done above
+#endif
 		else if (IsWindowedEntry(entry))
-			videoState.windowed = entry.m_CFOSelect->displayedValue;
+			videoState.screenMode = entry.m_CFOSelect->displayedValue;
 		else if (entry.m_Action == MENUACTION_AUDIOHW) {
 			int8 provider = FrontEndMenuManager.m_nPrefsAudio3DProviderIndex;
 			if (provider == -1)
@@ -717,6 +836,10 @@ CSettingsMenu::Apply(void)
 		} else
 			SetValue(entry, entry.m_CFOSelect->displayedValue);
 	}
+#ifdef DISPLAY_OPTIONS
+	if (videoState.monitor != FrontEndMenuManager.m_nPrefsSubsystem)
+		videoState.mode = -1;
+#endif
 	FrontEndMenuManager.ResetHelperText();
 	if (settingRefused)
 		FrontEndMenuManager.SetHelperText(5);
@@ -738,10 +861,19 @@ CSettingsMenu::Revert(void)
 	VideoState videoState = GetVideoState();
 	for (int32 i = 0; i < NUM_MENUROWS; i++) {
 		CMenuScreenCustom::CMenuEntry &entry = GetEntry(aTabs[tab].screen, i);
-		if (entry.m_Action == MENUACTION_SCREENRES)
+		if (entry.m_Action == MENUACTION_SCREENRES) {
 			videoState.mode = savedVideoState.mode;
-		else if (IsWindowedEntry(entry))
-			videoState.windowed = savedVideoState.windowed;
+			videoState.width = savedVideoState.width;
+			videoState.height = savedVideoState.height;
+			videoState.depth = savedVideoState.depth;
+		} else if (IsWindowedEntry(entry))
+			videoState.screenMode = savedVideoState.screenMode;
+#ifdef DISPLAY_OPTIONS
+		else if (IsRefreshRateEntry(entry))
+			videoState.refreshRate = savedVideoState.refreshRate;
+		else if (IsMonitorEntry(entry))
+			videoState.monitor = savedVideoState.monitor;
+#endif
 		else if (IsMultiSamplingEntry(entry))
 			videoState.msaaLevel = savedVideoState.msaaLevel;
 		else
@@ -784,6 +916,14 @@ CSettingsMenu::Reset(void)
 			SetValue(entry, value);
 		else if (IsMultiSamplingEntry(entry))
 			videoState.msaaLevel = 0;
+#ifdef DISPLAY_OPTIONS
+		else if (IsRefreshRateEntry(entry)) {
+			if (CDisplayOptions::ms_nScreenMode == CDisplayOptions::SCREEN_FULLSCREEN)
+				videoState.refreshRate = 0;
+			else if (CDisplayOptions::CanChangeVideo())
+				CDisplayOptions::ms_nRefreshRate = CDisplayOptions::ms_nDisplayRefreshRate = videoState.refreshRate = 0; // not in use, so nothing has to change
+		}
+#endif
 	}
 #ifdef PED_CAR_DENSITY_SLIDERS
 	if (screen == MENUPAGE_GRAPHICS_SETTINGS) {
