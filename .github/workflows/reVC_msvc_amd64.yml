@@ -18,7 +18,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       matrix:
-        platform: [win-amd64-librw_d3d9-oal, win-amd64-librw_d3d11-oal, win-amd64-librw_gl3_glfw-oal]
+        platform: [win-amd64-librw_d3d9-oal, win-amd64-librw_d3d11-oal, win-amd64-librw_d3d12-oal, win-amd64-librw_gl3_glfw-oal]
         buildtype: [Debug, Release]
     steps:
     - name: Add msbuild to PATH

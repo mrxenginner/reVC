@@ -219,6 +219,7 @@ workspace "reVC"
 			"win-x86-librw_gl3_glfw-oal",
 			"win-amd64-librw_d3d9-oal",
 			"win-amd64-librw_d3d11-oal",
+			"win-amd64-librw_d3d12-oal",
 			"win-amd64-librw_gl3_glfw-oal",
 		}
 
@@ -300,11 +301,18 @@ workspace "reVC"
 			libdirs { path.join(Librw, "lib/win-%{getarch(cfg.architecture)}-d3d9/%{cfg.buildcfg}") }
 		end
 
-	-- implements the parts of D3D9 that are used with D3D11, so both are defined
+	-- implements the parts of D3D9 that are used with D3D11, so both are defined.
+	-- D3D12 is the same with another layer below it
 	filter { "platforms:*librw_d3d11*" }
 		defines { "RW_D3D9", "RW_D3D11" }
 		if(not _OPTIONS["with-librw"]) then
 			libdirs { path.join(Librw, "lib/win-%{getarch(cfg.architecture)}-d3d11/%{cfg.buildcfg}") }
+		end
+
+	filter { "platforms:*librw_d3d12*" }
+		defines { "RW_D3D9", "RW_D3D11", "RW_D3D12" }
+		if(not _OPTIONS["with-librw"]) then
+			libdirs { path.join(Librw, "lib/win-%{getarch(cfg.architecture)}-d3d12/%{cfg.buildcfg}") }
 		end
 
 	filter "platforms:*librw_gl3_glfw*"
@@ -658,6 +666,11 @@ project "reVC"
 		targetname "reVC_dx11"
 		defines { "USE_D3D9" }
 		links { "d3d11", "dxgi" }
+
+	filter "platforms:*d3d12*"
+		targetname "reVC_dx12"
+		defines { "USE_D3D9" }
+		links { "dxgi" }
 
 	filter "platforms:*x86*d3d*"
 		includedirs { "sdk/dx8sdk/include" }
