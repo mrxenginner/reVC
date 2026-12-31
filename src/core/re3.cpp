@@ -11,6 +11,7 @@
 #pragma comment( lib, "Xinput.lib" )
 #endif
 #endif
+#include "sdlgamepad.h"
 #include "Renderer.h"
 #include "Occlusion.h"
 #include "Credits.h"
@@ -528,6 +529,9 @@ void LoadINIControllerSettings()
 	}
 #else
 	ReadIniIfExists("Controller", "JoystickName", gSelectedJoystickName, 128);
+#ifdef SDL3_GAMEPAD
+	CSdlGamepad::SetPreferred(gSelectedJoystickName);
+#endif
 #endif
 #endif
 	// force to default GTA behaviour (never overwrite bindings on joy change/initialization) if user init'ed/set bindings before we introduced that

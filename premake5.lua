@@ -13,6 +13,13 @@ newoption {
 }
 
 newoption {
+	trigger     = "sdl3dir",
+	value       = "PATH",
+	description = "Directory of SDL3 (SDL3-devel-*-VC.zip), used for controllers on Windows",
+	default     = "vendor/SDL3-3.4.2",
+}
+
+newoption {
 	trigger     = "with-asan",
 	description = "Build with address sanitizer"
 }
@@ -641,6 +648,22 @@ project "reVC"
 	filter "platforms:*x86*d3d*"
 		includedirs { "sdk/dx8sdk/include" }
 		libdirs { "sdk/dx8sdk/lib" }
+
+	-- Controllers, see SDL3_GAMEPAD in config.h
+	filter "platforms:win*"
+		includedirs { path.join(_OPTIONS["sdl3dir"], "include") }
+		links { "SDL3" }
+
+	for platform, dir in pairs({ x86 = "lib/x86", amd64 = "lib/x64" }) do
+		local libdir = path.join(_OPTIONS["sdl3dir"], dir)
+		local dll = path.getabsolute(path.join(libdir, "SDL3.dll"))
+		filter("platforms:win-" .. platform .. "*")
+			libdirs { libdir }
+			postbuildcommands { '{COPYFILE} "' .. dll .. '" "%{cfg.buildtarget.directory}"' }
+			if(os.getenv("GTA_VC_RE_DIR")) then
+				postbuildcommands { '{COPYFILE} "' .. dll .. '" "' .. os.getenv("GTA_VC_RE_DIR") .. '/"' }
+			end
+	end
 
 	filter "platforms:win-x86*gl3_glfw*"
 		libdirs { path.join(_OPTIONS["glfwdir32"], "lib-" .. string.gsub(_ACTION or '', "vs", "vc")) }

@@ -52,6 +52,7 @@ long _dwOperatingSystemVersion;
 #include "AnimViewer.h"
 #include "Font.h"
 #include "MemoryMgr.h"
+#include "sdlgamepad.h"
 
 // This is defined on project-level, via premake5 or cmake
 #ifdef GET_KEYBOARD_INPUT_FROM_X11
@@ -1057,6 +1058,15 @@ void cursorCB(GLFWwindow* window, double xpos, double ypos);
 void cursorEnterCB(GLFWwindow* window, int entered);
 void windowFocusCB(GLFWwindow* window, int focused);
 void windowIconifyCB(GLFWwindow* window, int iconified);
+#ifdef SDL3_GAMEPAD
+// Never call joystick functions of GLFW then, it would load XInput and DirectInput
+void _InputInitialiseJoys()
+{
+	PSGLOBAL(joy1id) = -1;
+	PSGLOBAL(joy2id) = -1;
+	CSdlGamepad::Initialise();
+}
+#else
 void joysChangeCB(int jid, int event);
 
 bool IsThisJoystickBlacklisted(int i)
@@ -1133,6 +1143,7 @@ void _InputInitialiseJoys()
 		ControlsManager.InitDefaultControlConfigJoyPad(count);
 	}
 }
+#endif
 
 int lastCursorMode = GLFW_CURSOR_HIDDEN;
 long _InputInitialiseMouse(bool exclusive)
@@ -1219,7 +1230,9 @@ void psPostRWinit(void)
 #endif
 	glfwSetWindowIconifyCallback(PSGLOBAL(window), windowIconifyCB);
 	glfwSetWindowFocusCallback(PSGLOBAL(window), windowFocusCB);
+#ifndef SDL3_GAMEPAD
 	glfwSetJoystickCallback(joysChangeCB);
+#endif
 
 	_InputInitialiseJoys();
 	_InputInitialiseMouse(false);
@@ -2609,6 +2622,10 @@ main(int argc, char *argv[])
 	centreMouseForDesktop();
 	RsEventHandler(rsRWTERMINATE, nil);
 
+#ifdef SDL3_GAMEPAD
+	CSdlGamepad::Shutdown();
+#endif
+
 	/*
 	 * Free the platform dependent data...
 	 */
@@ -2636,9 +2653,59 @@ main(int argc, char *argv[])
 RwV2d leftStickPos;
 RwV2d rightStickPos;
 
+#ifdef SDL3_GAMEPAD
+// Fills in what GLFW would have given us. Also the button numbers, so that bindings stay the same.
+static bool GetSdlGamepad(int32 player, GLFWgamepadstate &gamepadState)
+{
+	SdlGamepadState state;
+	bool connected = CSdlGamepad::GetState(player, state);
+	RwInt8 &joyid = player == 0 ? PSGLOBAL(joy1id) : PSGLOBAL(joy2id);
+
+	if (connected && joyid == -1 && player == 0) {
+		// This is behind LOAD_INI_SETTINGS, because otherwise the Init call below will destroy/overwrite your bindings.
+#ifdef LOAD_INI_SETTINGS
+		ControlsManager.InitDefaultControlConfigJoyPad(MAX_BUTTONS); // SDL maps every controller to the same buttons
+#endif
+	}
+	joyid = connected ? player : -1;
+	if (!connected)
+		return false;
+
+	memset(&gamepadState, 0, sizeof(gamepadState));
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_CROSS] = state.cross;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_CIRCLE] = state.circle;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_SQUARE] = state.square;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_TRIANGLE] = state.triangle;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_LEFT_BUMPER] = state.l1;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER] = state.r1;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_BACK] = state.select;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_START] = state.start;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_LEFT_THUMB] = state.l3;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_RIGHT_THUMB] = state.r3;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_DPAD_UP] = state.up;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_DPAD_RIGHT] = state.right;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_DPAD_DOWN] = state.down;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] = state.left;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_X] = state.leftX;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_Y] = state.leftY;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_X] = state.rightX;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y] = state.rightY;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] = state.l2 * 2.0f - 1.0f;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = state.r2 * 2.0f - 1.0f;
+	return true;
+}
+#endif
+
 void CapturePad(RwInt32 padID)
 {
 	int8 glfwPad = -1;
+
+#ifdef SDL3_GAMEPAD
+	GLFWgamepadstate gamepadState;
+	if (padID == 0)
+		CSdlGamepad::Update();
+	GetSdlGamepad(padID, gamepadState);
+#endif
 
 	if( padID == 0 )
 		glfwPad = PSGLOBAL(joy1id);
@@ -2650,10 +2717,16 @@ void CapturePad(RwInt32 padID)
 	if ( glfwPad == -1 )
 		return;
 	
+#ifdef SDL3_GAMEPAD
+	const int numButtons = ARRAY_SIZE(gamepadState.buttons), numAxes = ARRAY_SIZE(gamepadState.axes);
+	const uint8 *buttons = gamepadState.buttons;
+	const float *axes = gamepadState.axes;
+#else
 	int numButtons, numAxes;
 	const uint8 *buttons = glfwGetJoystickButtons(glfwPad, &numButtons);
 	const float *axes = glfwGetJoystickAxes(glfwPad, &numAxes);
 	GLFWgamepadstate gamepadState;
+#endif
 
 	if (ControlsManager.m_bFirstCapture == false) {
 		memcpy(&ControlsManager.m_OldState, &ControlsManager.m_NewState, sizeof(ControlsManager.m_NewState));
@@ -2662,10 +2735,19 @@ void CapturePad(RwInt32 padID)
 		ControlsManager.m_NewState.mappedButtons[15] = ControlsManager.m_NewState.mappedButtons[16] = 0;
 	}
 
+#ifdef SDL3_GAMEPAD
+	memset(ControlsManager.m_NewState.buttons, 0, sizeof(ControlsManager.m_NewState.buttons));
+	memcpy(ControlsManager.m_NewState.buttons, buttons, numButtons);
+#else
 	memcpy(ControlsManager.m_NewState.buttons, buttons, sizeof(ControlsManager.m_NewState.buttons));
+#endif
 	ControlsManager.m_NewState.numButtons = numButtons;
 	ControlsManager.m_NewState.id = glfwPad;
+#ifdef SDL3_GAMEPAD
+	ControlsManager.m_NewState.isGamepad = true;
+#else
 	ControlsManager.m_NewState.isGamepad = glfwGetGamepadState(glfwPad, &gamepadState);
+#endif
 	if (ControlsManager.m_NewState.isGamepad) {
 		memcpy(&ControlsManager.m_NewState.mappedButtons, gamepadState.buttons, sizeof(gamepadState.buttons));
 		float lt = gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER], rt = gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER];
@@ -2733,6 +2815,7 @@ void CapturePad(RwInt32 padID)
 	return;
 }
 
+#ifndef SDL3_GAMEPAD
 void joysChangeCB(int jid, int event)
 {
 	if (event == GLFW_CONNECTED && !IsThisJoystickBlacklisted(jid)) {
@@ -2757,6 +2840,7 @@ void joysChangeCB(int jid, int event)
 			PSGLOBAL(joy2id) = -1;
 	}
 }
+#endif
 
 #if (defined(_MSC_VER))
 int strcasecmp(const char* str1, const char* str2)

@@ -118,6 +118,24 @@ elseif(${PROJECT}_AUDIO STREQUAL "MSS")
     target_link_libraries(${EXECUTABLE} PRIVATE MilesSDK::MilesSDK)
 endif()
 
+# Controllers of Windows builds, see SDL3_GAMEPAD in config.h. librw has already linked it if it's used for the window.
+if(WIN32)
+    if(NOT TARGET SDL3::SDL3)
+        find_package(SDL3 CONFIG REQUIRED)
+    endif()
+    target_link_libraries(${EXECUTABLE} PRIVATE SDL3::SDL3)
+    if(TARGET SDL3::SDL3-shared)
+        add_custom_command(TARGET ${EXECUTABLE} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:SDL3::SDL3-shared>" "$<TARGET_FILE_DIR:${EXECUTABLE}>"
+            COMMENT "Copying SDL3.dll next to the game"
+        )
+        if(${PROJECT}_INSTALL)
+            install(FILES "$<TARGET_FILE:SDL3::SDL3-shared>" DESTINATION ".")
+        endif()
+    endif()
+endif()
+
 if(NOT TARGET MPG123::libmpg123)
     find_package(mpg123 REQUIRED)
 endif()

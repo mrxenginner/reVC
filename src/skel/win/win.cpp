@@ -103,6 +103,7 @@ static psGlobalType PsGlobal;
 #include "PCSave.h"
 #include "AnimViewer.h"
 #include "MemoryMgr.h"
+#include "sdlgamepad.h"
 
 #ifdef PS2_MENU
 #include "MemoryCard.h"
@@ -2213,8 +2214,12 @@ WinMain(HINSTANCE instance,
 	
 #ifdef RAW_MOUSE_INPUT
 	_InputInitialiseMouse(false);
+#ifdef SDL3_GAMEPAD
+	CSdlGamepad::Initialise();
+#else
 	if ( _InputInitialise() == S_OK )
 		_InputInitialiseJoys();
+#endif
 #else
 	if ( _InputInitialise() == S_OK )
 	{
@@ -3203,6 +3208,9 @@ HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
 
 void _InputShutdown()
 {
+#ifdef SDL3_GAMEPAD
+	CSdlGamepad::Shutdown();
+#endif
 	SAFE_RELEASE(PSGLOBAL(dinterface));
 }
 

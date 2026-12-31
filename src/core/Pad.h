@@ -294,6 +294,8 @@ public:
 	static int XInputJoy1;
 	static int XInputJoy2;
 	void AffectFromXinput(uint32 pad);
+#elif defined SDL3_GAMEPAD && !defined RW_GL3
+	void AffectFromSdlGamepad(int32 player);
 #endif
 
 #ifdef GTA_PC_CONTROLS

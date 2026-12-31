@@ -1953,8 +1953,13 @@ void CapturePad(RwInt32 padID)
     // Update buttons state. The ones after D-pad are paddles and the like, which the game doesn't know.
     // 15 and 16 are used for triggers, see below.
     const int numButtons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
+    // The big button in the middle of PS4 and PS5 controllers is where Select was
+    const SDL_GamepadType type = SDL_GetGamepadType(gamepad);
+    const bool touchpadIsSelect = type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
     for (int i = 0; i < numButtons; ++i) {
         bool state = SDL_GetGamepadButton(gamepad, (SDL_GamepadButton) i);
+        if (i == SDL_GAMEPAD_BUTTON_BACK && touchpadIsSelect)
+            state |= SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_TOUCHPAD);
         ControlsManager.m_NewState.buttons[i] = state;
         ControlsManager.m_NewState.mappedButtons[i] = state;
     }

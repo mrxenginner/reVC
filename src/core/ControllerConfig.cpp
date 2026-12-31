@@ -431,7 +431,7 @@ uint32 CControllerConfigManager::ms_padButtonsInited = 0;
 
 void CControllerConfigManager::InitDefaultControlConfigJoyPad(uint32 buttons)
 {
-#ifdef XINPUT
+#if defined XINPUT || (defined SDL3_GAMEPAD && !defined RW_GL3)
 	// No manual bindings for you, honey.
 	return;
 #endif

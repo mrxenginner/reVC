@@ -347,10 +347,13 @@ enum Config {
 
 // Pad
 #if !defined(RW_GL3) && defined(_WIN32)
-#define XINPUT
+//#define XINPUT // controllers through XInput instead of SDL3
 #define RAW_MOUSE_INPUT // mouse of win.cpp uses Raw Input instead of DirectInput
 #endif
-#if defined XINPUT || (defined RW_GL3 && !defined LIBRW_SDL2 && !defined LIBRW_SDL3 && !defined GTA_HANDHELD)
+#if defined(_WIN32) && !defined(XINPUT) && !defined(LIBRW_SDL2) && !defined(LIBRW_SDL3)
+#define SDL3_GAMEPAD // controllers through SDL3. builds that use SDL for their window have it anyway
+#endif
+#if defined XINPUT || defined SDL3_GAMEPAD || (defined RW_GL3 && !defined LIBRW_SDL2 && !defined LIBRW_SDL3 && !defined GTA_HANDHELD)
 #define DETECT_JOYSTICK_MENU // Then we'll expect user to enter Controller->Detect joysticks if his joystick isn't detected at the start.
 #endif
 #define DETECT_PAD_INPUT_SWITCH // Adds automatic switch of pad related stuff between controller and kb/m
@@ -372,7 +375,7 @@ enum Config {
 //#	define PS2_MENU_USEALLPAGEICONS
 #else
 #	define MAP_ENHANCEMENTS			// Adding waypoint and better mouse support
-#	if defined(XINPUT) || defined(GTA_HANDHELD)
+#	if defined(XINPUT) || (defined(SDL3_GAMEPAD) && !defined(RW_GL3)) || defined(GTA_HANDHELD)
 #		define GAMEPAD_MENU		// Add gamepad menu
 #	endif
 #	define TRIANGLE_BACK_BUTTON

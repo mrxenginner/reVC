@@ -43,8 +43,8 @@ Some of them can be toggled at runtime, some cannot.
 * Debug menu to do and change various things (Ctrl-M to open)
 * Debug camera (Ctrl-B to toggle)
 * Rotatable camera
-* XInput controller support (Windows)
-* No loading screens between islands ("map memory usage" in menu)
+* Controller support through SDL3 (Windows). The touchpad button of PlayStation 4 and 5 controllers is Select
+* No loading screens between islands ("loaded map area" in menu)
 * Rendering
   * Widescreen support (properly scaled HUD, Menu and FOV)
   * PS2 MatFX (vehicle reflections)
@@ -127,8 +127,10 @@ For FreeBSD using premake, proceed: [Building on FreeBSD](https://github.com/mrx
 <details><summary>Windows</summary>
 
 Assuming you have Visual Studio 2015/2017/2019:
+- Download [SDL3-devel-3.4.2-VC.zip](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.2) and extract it into the `vendor` folder, so that you have `vendor/SDL3-3.4.2/include`. It's used for controllers. For another place or version use `--sdl3dir=PATH`.
 - Run one of the `premake-vsXXXX.cmd` variants on root folder.
 - Open build/reVC.sln with Visual Studio and compile the solution.
+- `SDL3.dll` is copied next to reVC.exe, and it has to be next to it in the game folder too.
     
 Microsoft recently discontinued its downloads of the DX9 SDK. You can download an archived version here: https://archive.org/details/dxsdk_jun10
 

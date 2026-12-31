@@ -5054,7 +5054,7 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
 						PSGLOBAL(joy1)->GetCapabilities(&devCaps);
 						ControlsManager.InitDefaultControlConfigJoyPad(devCaps.dwButtons);
 					}
-#elif defined(LIBRW_SDL3)
+#elif defined(LIBRW_SDL3) || defined(SDL3_GAMEPAD)
 					if (PSGLOBAL(joy1id) != -1)
 						ControlsManager.InitDefaultControlConfigJoyPad(MAX_BUTTONS);
 #elif defined(LIBRW_SDL2)		// TODO SDL2 the part below seems unnecessary SDL2 (at least on Linux), remove in the future

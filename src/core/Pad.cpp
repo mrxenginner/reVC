@@ -10,6 +10,9 @@
 #pragma comment( lib, "Xinput.lib" )
 #endif
 #endif
+#ifdef SDL3_GAMEPAD
+#include "sdlgamepad.h"
+#endif
 
 #include "Pad.h"
 #include "ControllerConfig.h"
@@ -1729,6 +1732,51 @@ void CPad::AffectFromXinput(uint32 pad)
 		XInputSetState(pad, &VibrationState);
 	}
 }
+#elif defined SDL3_GAMEPAD && !defined RW_GL3
+// Same as above. Buttons go straight to the pad, so the four controller setups of GAMEPAD_MENU work.
+void CPad::AffectFromSdlGamepad(int32 player)
+{
+	SdlGamepadState state;
+	if (!CSdlGamepad::GetState(player, state))
+		return;
+
+	PCTempJoyState.Circle = state.circle ? 255 : 0;
+	PCTempJoyState.Cross = state.cross ? 255 : 0;
+	PCTempJoyState.Square = state.square ? 255 : 0;
+	PCTempJoyState.Triangle = state.triangle ? 255 : 0;
+	PCTempJoyState.DPadDown = state.down ? 255 : 0;
+	PCTempJoyState.DPadLeft = state.left ? 255 : 0;
+	PCTempJoyState.DPadRight = state.right ? 255 : 0;
+	PCTempJoyState.DPadUp = state.up ? 255 : 0;
+	PCTempJoyState.LeftShock = state.l3 ? 255 : 0;
+	PCTempJoyState.LeftShoulder1 = state.l1 ? 255 : 0;
+	PCTempJoyState.LeftShoulder2 = (int16)(state.l2 * 255.0f);
+	PCTempJoyState.RightShock = state.r3 ? 255 : 0;
+	PCTempJoyState.RightShoulder1 = state.r1 ? 255 : 0;
+	PCTempJoyState.RightShoulder2 = (int16)(state.r2 * 255.0f);
+	PCTempJoyState.Select = state.select ? 255 : 0;
+#ifdef REGISTER_START_BUTTON
+	PCTempJoyState.Start = state.start ? 255 : 0;
+#endif
+
+	if (Abs(state.leftX) > ControlsManager.m_lStickDeadzone || Abs(state.leftY) > ControlsManager.m_lStickDeadzone) {
+		PCTempJoyState.LeftStickX = (int32)(state.leftX * 128.0f * ControlsManager.m_lStickSensX);
+		PCTempJoyState.LeftStickY = (int32)(state.leftY * 128.0f * ControlsManager.m_lStickSensY);
+	}
+
+	if (Abs(state.rightX) > ControlsManager.m_rStickDeadzone || Abs(state.rightY) > ControlsManager.m_rStickDeadzone) {
+		PCTempJoyState.RightStickX = (int32)(state.rightX * 128.0f * ControlsManager.m_rStickSensX);
+		PCTempJoyState.RightStickY = (int32)(state.rightY * 128.0f * ControlsManager.m_rStickSensY);
+	}
+
+	if (ShakeDur < CTimer::GetTimeStepInMilliseconds())
+		ShakeDur = 0;
+	else
+		ShakeDur -= CTimer::GetTimeStepInMilliseconds();
+	if (ShakeDur == 0) ShakeFreq = 0;
+
+	CSdlGamepad::Rumble(player, (uint16)(ShakeFreq / 255.0f * 65535.0f));
+}
 #endif
 
 void CPad::UpdatePads(void)
@@ -1748,6 +1796,10 @@ void CPad::UpdatePads(void)
 #ifdef XINPUT
 	GetPad(0)->AffectFromXinput(m_bMapPadOneToPadTwo ? 1 : 0);
 	GetPad(1)->AffectFromXinput(m_bMapPadOneToPadTwo ? 0 : 1);
+#elif defined SDL3_GAMEPAD && !defined RW_GL3
+	CSdlGamepad::Update();
+	GetPad(0)->AffectFromSdlGamepad(m_bMapPadOneToPadTwo ? 1 : 0);
+	GetPad(1)->AffectFromSdlGamepad(m_bMapPadOneToPadTwo ? 0 : 1);
 #else
 	CapturePad(0);
 #endif

@@ -10,6 +10,7 @@
 #endif
 #include "platform.h"
 #include "crossplatform.h"
+#include "sdlgamepad.h"
 #include "Renderer.h"
 #include "Frontend.h"
 #include "Font.h"
@@ -353,7 +354,17 @@ int cachedButtonNum = -1;
 
 wchar* DetectJoystickDraw(bool* disabled, bool userHovering) {
 
-#if defined RW_GL3 && !defined LIBRW_SDL2 && !defined LIBRW_SDL3
+#if defined SDL3_GAMEPAD
+	if (userHovering && CSdlGamepad::PickPressed())
+		cachedButtonNum = 0; // SDL maps every controller to the same buttons, so there is nothing to bind
+
+	const char *joyname = CSdlGamepad::GetName(0);
+	if (joyname) {
+		strncpy(gSelectedJoystickName, joyname, sizeof(gSelectedJoystickName) - 1);
+		gSelectedJoystickName[sizeof(gSelectedJoystickName) - 1] = '\0';
+	}
+	if (joyname == nil)
+#elif defined RW_GL3 && !defined LIBRW_SDL2 && !defined LIBRW_SDL3
 	int numButtons;
 	int found = -1;
 	const char *joyname;
