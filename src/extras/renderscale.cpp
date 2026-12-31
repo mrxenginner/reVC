@@ -140,14 +140,15 @@ CRenderScale::Begin(RwCamera *cam)
 	bool multisampled = true;
 #ifdef FSR_UPSCALING
 	int8 upscaling = GetUsedUpscaling(ms_nUpscaling);
-	ms_bFSR = (upscaling == UPSCALING_FSR3 || upscaling == UPSCALING_FSR4) && scale <= 100 && width > 0 && height > 0 &&
+	bool wantFSR = (upscaling == UPSCALING_FSR3 || upscaling == UPSCALING_FSR4) && scale <= 100 && width > 0 && height > 0;
+	ms_bFSR = wantFSR &&
 		CFSR::Open(upscaling == UPSCALING_FSR4 ? CFSR::VERSION_4 : CFSR::VERSION_3, width, height,
 			RwRasterGetWidth(RwCameraGetRaster(cam)), RwRasterGetHeight(RwCameraGetRaster(cam)));
-	if (ms_bFSR) {
+	if (ms_bFSR || wantFSR && CFSR::IsWaiting()) { // the same buffers while it changes
 		needed = true; // at 100% it's only for smooth edges
 		multisampled = false;
-	} else if (scale > 100 || upscaling < UPSCALING_FSR3)
-		CFSR::Close();
+	} else if (!wantFSR)
+		CFSR::CloseLater();
 #endif
 	if (!needed || width < 1 || height < 1) {
 		CloseRaster();

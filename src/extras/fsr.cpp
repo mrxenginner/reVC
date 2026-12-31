@@ -17,6 +17,10 @@
 
 #define MAX_LIBRARY_VERSIONS 16
 
+// Between the last use of a context and removing it, and between that and the next context.
+// More than what the graphics card and its driver can still be working on
+#define WAIT_FRAMES 4
+
 // What counts as a light or particle, and how much less the frames before are used there. From AMD's example
 #define REACTIVE_SCALE 1.0f
 #define REACTIVE_THRESHOLD 0.2f
@@ -32,6 +36,7 @@ int32 CFSR::ms_nWidth = 0;
 int32 CFSR::ms_nHeight = 0;
 int32 CFSR::ms_nScreenWidth = 0;
 int32 CFSR::ms_nScreenHeight = 0;
+int32 CFSR::ms_nWaitFrames = 0;
 RwRaster *CFSR::ms_pOutput = nil;
 RwRaster *CFSR::ms_pOpaque = nil;
 RwRaster *CFSR::ms_pReactive = nil;
@@ -143,6 +148,7 @@ CFSR::CreateContext(void)
 	ffxReturnCode_t result = pfnCreateContext(&ms_pContext, &desc.header, nil);
 	if (result != FFX_API_RETURN_OK) {
 		debug("FSR: context couldn't be created, error %u\n", result);
+		rw::d3d::waitForD3D12(); // tells if the graphics card is the reason
 		ms_pContext = nil;
 		return false;
 	}
@@ -185,9 +191,17 @@ CFSR::Open(int32 version, int32 width, int32 height, int32 screenWidth, int32 sc
 
 	bool hdr = !!rw::d3d::isHDRActive(); // can change while playing
 	if (version == ms_nVersion && hdr == ms_bHDR && width == ms_nWidth && height == ms_nHeight &&
-		screenWidth == ms_nScreenWidth && screenHeight == ms_nScreenHeight)
+		screenWidth == ms_nScreenWidth && screenHeight == ms_nScreenHeight) {
+		if (IsWaiting()) {
+			// Changed back before it was closed
+			ms_nWaitFrames = 0;
+			ms_bReset = true;
+		}
 		return !ms_bFailed;
+	}
 
+	if (!CloseLater())
+		return false;
 	Close();
 	ms_nVersion = version;
 	ms_bHDR = hdr;
@@ -210,14 +224,32 @@ CFSR::Open(int32 version, int32 width, int32 height, int32 screenWidth, int32 sc
 	return true;
 }
 
+bool
+CFSR::CloseLater(void)
+{
+	if (ms_pContext) {
+		if (++ms_nWaitFrames > WAIT_FRAMES) {
+			Close();
+			ms_nWaitFrames = WAIT_FRAMES;
+		}
+		return false;
+	}
+	if (ms_nWaitFrames > 0)
+		ms_nWaitFrames--;
+	return ms_nWaitFrames == 0;
+}
+
 void
 CFSR::Close(void)
 {
 	if (ms_pContext) {
 		rw::d3d::waitForD3D12();
-		pfnDestroyContext(&ms_pContext, nil);
+		ffxReturnCode_t result = pfnDestroyContext(&ms_pContext, nil);
+		if (result != FFX_API_RETURN_OK)
+			debug("FSR: context couldn't be destroyed, error %u\n", result);
 		ms_pContext = nil;
 	}
+	ms_nWaitFrames = 0;
 	DestroyRaster(ms_pOutput);
 	DestroyRaster(ms_pOpaque);
 	DestroyRaster(ms_pReactive);
@@ -318,6 +350,7 @@ CFSR::Render(RwCamera *cam, RwRaster *raster)
 	ms_bReset = false;
 	if (result != FFX_API_RETURN_OK) {
 		debug("FSR: upscaling failed, error %u\n", result);
+		rw::d3d::waitForD3D12();
 		ms_bFailed = true;
 		return nil;
 	}

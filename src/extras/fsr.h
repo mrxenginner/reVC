@@ -16,6 +16,7 @@ class CFSR
 	static bool ms_bOpaqueCopied;
 	static int32 ms_nWidth, ms_nHeight;
 	static int32 ms_nScreenWidth, ms_nScreenHeight;
+	static int32 ms_nWaitFrames;
 	static RwRaster *ms_pOutput;
 	static RwRaster *ms_pOpaque;
 	static RwRaster *ms_pReactive;
@@ -34,6 +35,8 @@ public:
 
 	// Size of the world and of the screen. Can be called in every frame, false if it's not possible
 	static bool Open(int32 version, int32 width, int32 height, int32 screenWidth, int32 screenHeight);
+	static bool IsWaiting(void) { return ms_nWaitFrames > 0; }	// will be possible soon
+	static bool CloseLater(void);	// has to be called in every frame, true when it's closed
 	static void Close(void);
 	static void CopyOpaque(void);	// when only lights, particles and such are missing
 	static RwRaster *Render(RwCamera *cam, RwRaster *raster);	// nil if it failed
