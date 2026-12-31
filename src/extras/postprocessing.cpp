@@ -8,6 +8,7 @@
 #include "Timer.h"
 #include "postfx.h"
 #include "postprocessing.h"
+#include "renderscale.h"
 
 // What the highest value of the settings means
 #define MAX_SHARPNESS 0.2f // more would divide by zero
@@ -39,10 +40,8 @@ enum {
 
 #ifdef RW_D3D9
 #define FIRST_REGISTER 10
-typedef void *PostShader;
 #endif
 #ifdef RW_OPENGL
-typedef rw::gl3::Shader *PostShader;
 static int32 aUniforms[NUM_CONSTS];
 #endif
 
@@ -60,6 +59,16 @@ CPostProcessing::GetDefault(const void *setting, float &value)
 	else
 		return false;
 	return true;
+}
+
+bool
+CPostProcessing::NeedFXAA(void)
+{
+#ifdef RENDER_SCALE
+	if (CRenderScale::DidFXAA())
+		return false;
+#endif
+	return ms_bFXAA;
 }
 
 bool
@@ -105,8 +114,8 @@ CPostProcessing::Open(void)
 		debug("Post-processing isn't supported by the graphics driver\n");
 }
 
-static void
-DestroyShader(PostShader &shader)
+void
+CPostProcessing::DestroyShader(PostShader &shader)
 {
 	if (shader == nil)
 		return;
@@ -127,19 +136,16 @@ CPostProcessing::Close(void)
 	ms_bOpened = false;
 }
 
-// Covers the whole texture, which is bigger than the screen
 void
-CPostProcessing::SetVertices(RwCamera *cam)
+CPostProcessing::DrawRaster(RwCamera *cam, PostShader shader, RwRaster *raster, float width, float height, float halfPixel, const float (*consts)[4], int32 numConsts)
 {
-	float width = RwRasterGetWidth(CPostFX::pBackBuffer);
-	float height = RwRasterGetHeight(CPostFX::pBackBuffer);
 	float recipZ = 1.0f / RwCameraGetNearClipPlane(cam);
 
 	for (int32 i = 0; i < 4; i++) {
 		float u = i >= 2 ? 1.0f : 0.0f;
 		float v = i == 1 || i == 2 ? 1.0f : 0.0f;
-		RwIm2DVertexSetScreenX(&Vertex[i], u * width - HALFPX);
-		RwIm2DVertexSetScreenY(&Vertex[i], v * height - HALFPX);
+		RwIm2DVertexSetScreenX(&Vertex[i], u * width - halfPixel);
+		RwIm2DVertexSetScreenY(&Vertex[i], v * height - halfPixel);
 		RwIm2DVertexSetScreenZ(&Vertex[i], RwIm2DGetNearScreenZ());
 		RwIm2DVertexSetCameraZ(&Vertex[i], RwCameraGetNearClipPlane(cam));
 		RwIm2DVertexSetRecipCameraZ(&Vertex[i], recipZ);
@@ -147,26 +153,20 @@ CPostProcessing::SetVertices(RwCamera *cam)
 		RwIm2DVertexSetV(&Vertex[i], v, recipZ);
 		RwIm2DVertexSetIntRGBA(&Vertex[i], 255, 255, 255, 255);
 	}
-}
 
-static void
-RenderPass(RwCamera *cam, PostShader shader, const float (*consts)[4], int32 numConsts)
-{
-	if (shader == nil)
-		return;
-
-	CPostFX::GetBackBuffer(cam);
-	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, CPostFX::pBackBuffer);
+	RwRenderStateSet(rwRENDERSTATETEXTURERASTER, raster);
+	if (shader) {
 #ifdef RW_D3D9
-	rw::d3d::d3ddevice->SetPixelShaderConstantF(FIRST_REGISTER, consts[0], numConsts);
-	rw::d3d::im2dOverridePS = shader;
+		rw::d3d::d3ddevice->SetPixelShaderConstantF(FIRST_REGISTER, consts[0], numConsts);
+		rw::d3d::im2dOverridePS = shader;
 #endif
 #ifdef RW_OPENGL
-	rw::gl3::im2dOverrideShader = shader;
-	shader->use();
-	for (int32 i = 0; i < numConsts; i++)
-		glUniform4fv(shader->uniformLocations[aUniforms[i]], 1, consts[i]);
+		rw::gl3::im2dOverrideShader = shader;
+		shader->use();
+		for (int32 i = 0; i < numConsts; i++)
+			glUniform4fv(shader->uniformLocations[aUniforms[i]], 1, consts[i]);
 #endif
+	}
 	RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST, Vertex, 4, Index, 6);
 #ifdef RW_D3D9
 	rw::d3d::im2dOverridePS = nil;
@@ -174,6 +174,62 @@ RenderPass(RwCamera *cam, PostShader shader, const float (*consts)[4], int32 num
 #ifdef RW_OPENGL
 	rw::gl3::im2dOverrideShader = nil;
 #endif
+}
+
+void
+CPostProcessing::RenderPass(RwCamera *cam, PostShader shader, const float (*consts)[4], int32 numConsts)
+{
+	if (shader == nil)
+		return;
+
+	// Covers the whole texture, which is bigger than the screen
+	CPostFX::GetBackBuffer(cam);
+	DrawRaster(cam, shader, CPostFX::pBackBuffer, RwRasterGetWidth(CPostFX::pBackBuffer), RwRasterGetHeight(CPostFX::pBackBuffer), HALFPX, consts, numConsts);
+}
+
+void
+CPostProcessing::SetRenderStates(void)
+{
+	DefinedState();
+	RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
+	RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void*)rwTEXTUREADDRESSCLAMP);
+	RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
+	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+}
+
+void
+CPostProcessing::RenderFXAA(RwCamera *cam, RwRaster *raster)
+{
+	if (!ms_bOpened)
+		Open();
+	if (fxaaShader == nil)
+		return;
+
+	float width = RwRasterGetWidth(raster);
+	float height = RwRasterGetHeight(raster);
+	float screenWidth = RwRasterGetWidth(RwCameraGetRaster(cam));
+	float consts[1][4] = {
+		{ 1.0f / width, 1.0f / height, (width - 0.5f) / width, (height - 0.5f) / height }
+	};
+	DrawRaster(cam, fxaaShader, raster, screenWidth, RwRasterGetHeight(RwCameraGetRaster(cam)), HALFPX * screenWidth / width, consts, 1);
+}
+
+void
+CPostProcessing::RenderSharpening(RwCamera *cam, PostShader shader, float strength)
+{
+	if (CPostFX::pBackBuffer == nil)
+		CPostFX::Open(cam);
+
+	float textureWidth = RwRasterGetWidth(CPostFX::pBackBuffer);
+	float textureHeight = RwRasterGetHeight(CPostFX::pBackBuffer);
+	float consts[2][4] = {
+		{ 1.0f / textureWidth, 1.0f / textureHeight,
+		  (RwRasterGetWidth(RwCameraGetRaster(cam)) - 0.5f) / textureWidth, (RwRasterGetHeight(RwCameraGetRaster(cam)) - 0.5f) / textureHeight },
+		{ strength, 0.0f, 0.0f, 0.0f }
+	};
+	RenderPass(cam, shader, consts, 2);
 }
 
 void
@@ -205,13 +261,7 @@ CPostProcessing::Render(RwCamera *cam)
 		  fmodf(grainFrame * 0.7549f, 1.0f), fmodf(grainFrame * 0.5698f, 1.0f) },
 	};
 
-	SetVertices(cam);
-
-	DefinedState();
-	RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
-	RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void*)rwFILTERLINEAR);
-	RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)FALSE);
-	RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+	SetRenderStates();
 
 	if (NeedFXAA())
 		RenderPass(cam, fxaaShader, consts, CONST_TEXELSIZE + 1);

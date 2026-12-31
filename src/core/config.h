@@ -392,6 +392,9 @@ enum Config {
 #			define EXTRA_SETTINGS // frame rate cap, texture filtering, particles, FOV, camera shake, lens flare, dead zones, button icons. needs TABBED_SETTINGS_MENU
 #			ifdef EXTENDED_COLOURFILTER
 #				define POST_PROCESSING // contrast, sharpness, FXAA, film grain, vignette, chromatic aberration. needs EXTRA_SETTINGS
+#				ifdef POST_PROCESSING
+#					define RENDER_SCALE // resolution of the world separate from the HUD, and FSR 1. needs POST_PROCESSING
+#				endif
 #			endif
 #			if defined(LIBRW) && !defined(LIBRW_SDL2)
 #				define DISPLAY_OPTIONS // borderless window, monitor, refresh rate and half vsync. needs TABBED_SETTINGS_MENU

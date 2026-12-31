@@ -13,6 +13,7 @@
 #include "MBlur.h"
 #include "postfx.h"
 #include "postprocessing.h"
+#include "renderscale.h"
 
 RwRaster *CPostFX::pFrontBuffer;
 RwRaster *CPostFX::pBackBuffer;
@@ -182,6 +183,9 @@ CPostFX::Open(RwCamera *cam)
 void
 CPostFX::Close(void)
 {
+#ifdef RENDER_SCALE
+	CRenderScale::Close();
+#endif
 #ifdef POST_PROCESSING
 	CPostProcessing::Close();
 #endif

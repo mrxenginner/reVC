@@ -24,6 +24,7 @@
 #include "RwHelper.h"
 #include "postfx.h"
 #include "postprocessing.h"
+#include "renderscale.h"
 #include "custompipes.h"
 
 #define MENU_X_LEFT_ALIGNED(x) SCALE_AND_CENTER_X(x)
@@ -122,6 +123,20 @@ static SettingsText aTexts[] = {
 	{ "FEC_VIG", "VIGNETTE" },
 	{ "FEC_CHR", "CHROMATIC ABERRATION" },
 #endif
+#ifdef RENDER_SCALE
+	{ "FEM_RSC", "RENDER SCALE" },
+	{ "FEM_UPS", "UPSCALING" },
+	{ "FEV_S50", "50%" },
+	{ "FEV_S59", "59%" },
+	{ "FEV_S67", "67%" },
+	{ "FEV_S77", "77%" },
+	{ "FEV_S10", "100%" },
+	{ "FEV_S12", "125%" },
+	{ "FEV_S15", "150%" },
+	{ "FEV_S20", "200%" },
+	{ "FEV_BIL", "BILINEAR" },
+	{ "FEV_FSR", "FSR 1" },
+#endif
 #ifdef DISPLAY_OPTIONS
 	{ "FEM_RFR", "REFRESH RATE" },
 	{ "FEM_MON", "MONITOR" },
@@ -211,6 +226,10 @@ static const SettingsDescription aDescriptions[] = {
 #endif
 #else
 	{ "FEM_SCF", SETTING_APPLY_VIDEO, COST_NONE, COST_NONE, COST_NONE, "Runs the game on the full screen or in a window." },
+#endif
+#ifdef RENDER_SCALE
+	{ "FEM_RSC", SETTING_LIVE, COST_HIGH, COST_NONE, COST_MEDIUM, "Resolution of the world, not of the HUD. Lower is faster, above 100% is smoother." },
+	{ "FEM_UPS", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Fills the screen when render scale is below 100%. FSR 1 is sharper than bilinear." },
 #endif
 	{ "FED_WIS", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "Shape of the picture. Auto follows the resolution." },
 #ifdef DISPLAY_OPTIONS
@@ -731,6 +750,10 @@ GetDefault(const CMenuScreenCustom::CMenuEntry &entry, float &value)
 #endif
 #ifdef POST_PROCESSING
 	if ((entry.m_Action == MENUACTION_CFO_SELECT || entry.m_Action == MENUACTION_CFO_SLIDER) && CPostProcessing::GetDefault(entry.m_CFO->value, value))
+		return true;
+#endif
+#ifdef RENDER_SCALE
+	if (entry.m_Action == MENUACTION_CFO_SELECT && CRenderScale::GetDefault(entry.m_CFO->value, value))
 		return true;
 #endif
 

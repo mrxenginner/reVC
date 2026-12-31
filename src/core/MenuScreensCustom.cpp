@@ -19,6 +19,7 @@
 #include "MBlur.h"
 #include "postfx.h"
 #include "postprocessing.h"
+#include "renderscale.h"
 #include "custompipes.h"
 #include "RwHelper.h"
 #include "Text.h"
@@ -153,6 +154,14 @@
 	#define FXAA_TOGGLE
 	#define PICTURE_SLIDERS
 	#define LENS_SLIDERS
+#endif
+
+#ifdef RENDER_SCALE
+	#define RENDERSCALE_SELECTORS \
+		MENUACTION_CFO_SELECT, "FEM_RSC", { new CCFOSelect(&CRenderScale::ms_nScale, "Graphics", "RenderScale", renderScales, ARRAY_SIZE(renderScales), false) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SELECT, "FEM_UPS", { new CCFOSelect(&CRenderScale::ms_nUpscaling, "Graphics", "Upscaling", upscalings, ARRAY_SIZE(upscalings), false) }, 0, 0, MENUALIGN_LEFT,
+#else
+	#define RENDERSCALE_SELECTORS
 #endif
 
 // GAMEPAD_MENU has controller type, which also picks the icons
@@ -485,6 +494,11 @@ void ControllerTypeAfterChange(int8 before, int8 after)
 }
 #endif
 
+#ifdef RENDER_SCALE
+const char *renderScales[] = { "FEV_S50", "FEV_S59", "FEV_S67", "FEV_S77", "FEV_S10", "FEV_S12", "FEV_S15", "FEV_S20" };
+const char *upscalings[] = { "FEV_BIL", "FEV_FSR" };
+#endif
+
 #ifdef EXTRA_SETTINGS
 const char *frameRateCaps[] = { "FEV_30", "FEV_60", "FEV_75", "FEV_90", "FEV_120", "FEV_144", "FEV_165", "FEV_240", "FEV_UNL" };
 const char *particleAmounts[] = { "FEM_LOW", "FEM_MED", "FEM_HIG" };
@@ -541,6 +555,12 @@ void SettingsRevertButtonPress(int8 action) {
 	#define GRAPHICS_LAYOUT new CCustomScreenLayout({40, 82, 18, true, true})
 #else
 	#define GRAPHICS_LAYOUT SETTINGS_LAYOUT
+#endif
+#ifdef RENDER_SCALE
+	// 12 rows
+	#define DISPLAY_LAYOUT new CCustomScreenLayout({40, 84, 21, true, true})
+#else
+	#define DISPLAY_LAYOUT SETTINGS_LAYOUT
 #endif
 #endif
 
@@ -600,9 +620,10 @@ CMenuScreenCustom aScreens[] = {
 
 	// MENUPAGE_DISPLAY_SETTINGS = 4
 #ifdef TABBED_SETTINGS_MENU
-	{ "FET_SET", MENUPAGE_OPTIONS, SETTINGS_LAYOUT, nil,
+	{ "FET_SET", MENUPAGE_OPTIONS, DISPLAY_LAYOUT, nil,
 		MENUACTION_SCREENRES,	"FED_RES", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 		VIDEOMODE_SELECTOR
+		RENDERSCALE_SELECTORS
 		MENUACTION_WIDESCREEN,	"FED_WIS", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 #ifdef DISPLAY_OPTIONS
 		VSYNC_SELECTOR

@@ -73,6 +73,7 @@
 #include "Ropes.h"
 #include "postfx.h"
 #include "postprocessing.h"
+#include "renderscale.h"
 #include "custompipes.h"
 #include "screendroplets.h"
 #include "VarConsole.h"
@@ -1615,6 +1616,10 @@ Idle(void *arg)
 		RwCameraSetFogDistance(Scene.camera, CTimeCycle::GetFogStart());
 #endif
 
+#ifdef RENDER_SCALE
+		CRenderScale::Begin(Scene.camera);
+#endif
+
 		if(CWeather::LightningFlash && !CCullZones::CamNoRain()){
 			if(!DoRWStuffStartOfFrame_Horizon(255, 255, 255, 255, 255, 255, 255))
 				goto popret;
@@ -1642,6 +1647,10 @@ Idle(void *arg)
 
 		RenderDebugShit();
 		RenderEffects();
+
+#ifdef RENDER_SCALE
+		CRenderScale::End(Scene.camera); // the rest is drawn with all pixels of the screen
+#endif
 
 		if((TheCamera.m_BlurType == MOTION_BLUR_NONE || TheCamera.m_BlurType == MOTION_BLUR_LIGHT_SCENE) &&
 		   TheCamera.m_ScreenReductionPercentage > 0.0f)
@@ -1711,7 +1720,11 @@ Idle(void *arg)
 		ProcessSlowMode();
 	return;
 
-popret:	POP_MEMID();	// MEMID_RENDER
+popret:
+#ifdef RENDER_SCALE
+	CRenderScale::Cancel(Scene.camera);
+#endif
+	POP_MEMID();	// MEMID_RENDER
 }
 
 void
