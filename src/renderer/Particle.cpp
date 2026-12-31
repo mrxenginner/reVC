@@ -21,6 +21,7 @@
 #include "soundlist.h"
 #include "SaveBuf.h"
 #include "debugmenu.h"
+#include "extrasettings.h"
 
 #define MAX_PARTICLES_ON_SCREEN   (750)
 
@@ -886,6 +887,11 @@ CParticle *CParticle::AddParticle(tParticleType type, CVector const &vecPos, CVe
 	{
 		return nil;
 	}
+
+#ifdef EXTRA_SETTINGS
+	if ( CExtraSettings::SkipParticle(type) )
+		return nil;
+#endif
 
 	if ( !CReplay::IsPlayingBack() )
 		CReplay::RecordParticle(type, vecPos, vecDir, fSize, color);

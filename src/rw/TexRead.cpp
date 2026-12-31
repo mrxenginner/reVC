@@ -26,6 +26,7 @@
 #include "Text.h"
 #include "RwHelper.h"
 #include "Frontend.h"
+#include "extrasettings.h"
 #endif //GTA_PC
 
 float texLoadTime;
@@ -62,7 +63,11 @@ RwTextureGtaStreamRead(RwStream *stream)
 
 #ifdef ANISOTROPIC_FILTERING
 	if(tex && RpAnisotGetMaxSupportedMaxAnisotropy() > 1)	// BUG? this was RpAnisotTextureGetMaxAnisotropy, but that doesn't make much sense
+#ifdef EXTRA_SETTINGS
+		RpAnisotTextureSetMaxAnisotropy(tex, CExtraSettings::GetMaxAnisotropy());
+#else
 		RpAnisotTextureSetMaxAnisotropy(tex, RpAnisotGetMaxSupportedMaxAnisotropy());
+#endif
 #endif
 
 	return tex;

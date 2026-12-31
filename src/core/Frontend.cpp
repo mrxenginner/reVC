@@ -1381,7 +1381,7 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 						if (option.m_CFOSelect->displayedValue >= option.m_CFOSelect->numRightTexts || option.m_CFOSelect->displayedValue < 0)
 							option.m_CFOSelect->displayedValue = 0;
 
-						rightText = TheText.Get(option.m_CFOSelect->rightTexts[option.m_CFOSelect->displayedValue]);
+						rightText = GetMenuText(option.m_CFOSelect->rightTexts[option.m_CFOSelect->displayedValue]);
 
 					} else if (option.m_Action == MENUACTION_CFO_DYNAMIC) {
 						if (option.m_CFODynamic->drawFunc) {

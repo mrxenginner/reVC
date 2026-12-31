@@ -36,6 +36,7 @@
 #include "Sprite.h"
 #include "Pickups.h"
 #include "SaveBuf.h"
+#include "extrasettings.h"
 
 float fReloadAnimSampleFraction[5] = {  0.5f,  0.7f,  0.75f,  0.75f,  0.7f };
 float fSeaSparrowAimingAngle = 10.0f;
@@ -62,8 +63,13 @@ Find3rdPersonCamTargetVectorFromCachedVectors(float dist, CVector pos, CVector& 
 		float angleY = DEGTORAD((0.5f - CCamera::m_f3rdPersonCHairMultY) * 1.8f * 0.5f * TheCamera.Cams[TheCamera.ActiveCam].FOV);
 		source = camSource;
 		target = camFront;
+#ifdef EXTRA_SETTINGS
+		target += camUp * Tan(angleY) * CExtraSettings::GetFOVScale();
+		target += CrossProduct(camFront, camUp) * Tan(angleX) * CExtraSettings::GetFOVScale();
+#else
 		target += camUp * Tan(angleY);
 		target += CrossProduct(camFront, camUp) * Tan(angleX);
+#endif
 		target.Normalise();
 		source += DotProduct(pos - source, target) * target;
 		target = dist * target + source;

@@ -8,6 +8,7 @@
 #include "crossplatform.h"
 #include "Frontend.h"
 #include "settingsmenu.h"
+#include "extrasettings.h"
 #include "Font.h"
 #include "Text.h"
 #include "Timer.h"
@@ -83,6 +84,32 @@ static SettingsText aTexts[] = {
 	{ "FEH_ACC", "ACCESSIBILITY" },
 	{ "FET_RVT", "REVERT" },
 	{ "FEV_KEP", "KEEP" },
+#ifdef EXTRA_SETTINGS
+	{ "FEM_FRC", "FRAME RATE CAP" },
+	{ "FEM_AFL", "TEXTURE FILTERING" },
+	{ "FEM_PRT", "PARTICLES" },
+	{ "FEC_FOV", "FIELD OF VIEW" },
+	{ "FEC_SHK", "CAMERA SHAKE" },
+	{ "FED_FLR", "LENS FLARE" },
+	{ "FEC_LDZ", "LEFT STICK DEAD ZONE" },
+	{ "FEC_RDZ", "RIGHT STICK DEAD ZONE" },
+	{ "FEC_ICO", "BUTTON ICONS" },
+	{ "FEV_30", "30" },
+	{ "FEV_60", "60" },
+	{ "FEV_75", "75" },
+	{ "FEV_90", "90" },
+	{ "FEV_120", "120" },
+	{ "FEV_144", "144" },
+	{ "FEV_165", "165" },
+	{ "FEV_240", "240" },
+	{ "FEV_2X", "2X" },
+	{ "FEV_4X", "4X" },
+	{ "FEV_8X", "8X" },
+	{ "FEV_16X", "16X" },
+	{ "FEV_XBX", "XBOX" },
+	{ "FEV_PSN", "PLAYSTATION" },
+	{ "FEV_NSW", "SWITCH" },
+#endif
 };
 
 enum
@@ -120,7 +147,12 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEM_SCF", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "Runs the game on the full screen or in a window." },
 	{ "FED_WIS", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "Shape of the picture. Auto follows the resolution." },
 	{ "FEM_VSC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Stops tearing by waiting for the screen. Controls can feel slightly slower." },
+#ifdef EXTRA_SETTINGS
+	{ "FEM_FRM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Keeps the frame rate at or below the frame rate cap." },
+	{ "FEM_FRC", SETTING_LIVE, COST_HIGH, COST_HIGH, COST_NONE, "Used if the frame limiter is on. 30 is what the game was made for." },
+#else
 	{ "FEM_FRM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Holds the game at 30 frames per second, the speed it was made for." },
+#endif
 	{ "FED_BRI", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Makes the picture darker or brighter." },
 	// Graphics
 	{ "FEM_LOD", SETTING_LIVE, COST_MEDIUM, COST_MEDIUM, COST_LOW, "How far away buildings and objects keep their full detail." },
@@ -135,7 +167,16 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FED_PRM", SETTING_LIVE, COST_LOW, COST_NONE, COST_NONE, "Adds a soft light around the edges of people." },
 	{ "FED_WLM", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Uses baked light maps on parts of the world that have them." },
 	{ "FED_RGL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Adds shine to roads." },
+#ifdef EXTRA_SETTINGS
+	{ "FEM_AFL", SETTING_LIVE, COST_LOW, COST_NONE, COST_NONE, "Keeps roads and walls sharp when you see them at an angle." },
+	{ "FEM_PRT", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "How much smoke, dust and sparks there are." },
+#endif
 	// Camera
+#ifdef EXTRA_SETTINGS
+	{ "FEC_FOV", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "How much you see around you. Not used by scopes and cutscenes." },
+	{ "FEC_SHK", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How much explosions and crashes shake the picture." },
+	{ "FED_FLR", SETTING_LIVE, COST_LOW, COST_NONE, COST_NONE, "Shows light spots across the picture when you look at the sun or headlights." },
+#endif
 	{ "FED_MBL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Blends in the last frame, which leaves a trail behind movement." },
 	{ "FEC_FRC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Lets you turn the camera freely around the player and cars." },
 	{ "FEM_CSB", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows black bars above and below cutscenes." },
@@ -149,6 +190,11 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEC_IVV", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Swaps up and down when you look with the mouse." },
 	{ "FEC_ILU", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Swaps up and down when you look with a controller." },
 	{ "FET_MST", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Steers cars with the mouse. Only for Standard controls." },
+#ifdef EXTRA_SETTINGS
+	{ "FEC_LDZ", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the left stick has to move before it does something." },
+	{ "FEC_RDZ", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the right stick has to move before it does something." },
+	{ "FEC_ICO", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "The controller buttons that are shown in help texts." },
+#endif
 	// Audio
 	{ "FEA_MUS", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Volume of the radio and music." },
 	{ "FEA_SFX", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Volume of voices, cars, weapons and the city." },
@@ -497,6 +543,11 @@ RevertControls(void)
 static bool
 GetDefault(const CMenuScreenCustom::CMenuEntry &entry, float &value)
 {
+#ifdef EXTRA_SETTINGS
+	if ((entry.m_Action == MENUACTION_CFO_SELECT || entry.m_Action == MENUACTION_CFO_SLIDER) && CExtraSettings::GetDefault(entry.m_CFO->value, value))
+		return true;
+#endif
+
 	switch (entry.m_Action) {
 	case MENUACTION_BRIGHTNESS: value = 256.0f; return true;
 	case MENUACTION_DRAWDIST: value = 1.2f; return true;
@@ -711,6 +762,15 @@ bool
 CSettingsMenu::Reset(void)
 {
 	int32 screen = FrontEndMenuManager.m_nCurrScreen;
+#ifdef EXTRA_SETTINGS
+	if (screen == MENUPAGE_CONTROLLER_PC) {
+		for (int32 i = 0; i < NUM_MENUROWS; i++) {
+			float value;
+			if (GetDefault(GetEntry(screen, i), value))
+				SetValue(GetEntry(screen, i), value);
+		}
+	}
+#endif
 	if (!IsTab(screen) || screen == MENUPAGE_CONTROLLER_PC || screen == MENUPAGE_SOUND_SETTINGS)
 		return false;
 
@@ -991,6 +1051,29 @@ CSettingsMenu::DrawTabs(int32 alpha)
 	PrintAscii(SCREEN_STRETCH_X(HELPER_TEXT_RIGHT_MARGIN), SCREEN_SCALE_FROM_BOTTOM(HELPER_TEXT_BOTTOM_MARGIN), "PAGE UP, PAGE DOWN OR L1, R1 TO CHANGE TAB");
 }
 
+#ifdef EXTRA_SETTINGS
+// Sliders don't tell their value
+static void
+DrawSliderNumber(const CMenuScreenCustom::CMenuEntry &entry, int32 alpha)
+{
+	float value;
+	if (entry.m_Action != MENUACTION_CFO_SLIDER || !CExtraSettings::GetDefault(entry.m_CFO->value, value))
+		return;
+
+	char number[32];
+	value = *(float*)entry.m_CFO->value;
+	if (entry.m_CFO->value == &CExtraSettings::ms_fFOV)
+		sprintf(number, "Now: %d degrees", (int32)(value + 0.5f));
+	else
+		sprintf(number, "Now: %d percent", (int32)(value * 100.0f + 0.5f));
+
+	SetFont(FONT_STANDARD, SMALLTEXT_X_SCALE, SMALLTEXT_Y_SCALE, CRGBA(255, 255, 255, 255), alpha, true);
+	CFont::SetRightJustifyOn();
+	PrintAscii(MENU_X_LEFT_ALIGNED(600.0f), MENU_Y(DESCRIPTION_COST_Y), number);
+	CFont::SetRightJustifyOff();
+}
+#endif
+
 void
 CSettingsMenu::DrawDescription(void)
 {
@@ -1012,6 +1095,9 @@ CSettingsMenu::DrawDescription(void)
 	int32 alpha = FrontEndMenuManager.FadeIn(255);
 	SetFont(FONT_STANDARD, SMALLTEXT_X_SCALE, SMALLTEXT_Y_SCALE, CRGBA(255, 255, 255, 255), alpha, true);
 	PrintAscii(MENU_X_LEFT_ALIGNED(DESCRIPTION_X), MENU_Y(DESCRIPTION_Y), description->text);
+#ifdef EXTRA_SETTINGS
+	DrawSliderNumber(entry, alpha);
+#endif
 
 	if (description->type == SETTING_NOTAG)
 		return;

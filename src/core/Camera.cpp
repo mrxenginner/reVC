@@ -33,6 +33,7 @@
 #include "Debug.h"
 #include "GenericGameStorage.h"
 #include "Camera.h"
+#include "extrasettings.h"
 
 enum
 {
@@ -552,6 +553,9 @@ CCamera::Process(void)
 	// Process Shake
 	float shakeStrength = m_fCamShakeForce - 0.28f*(CTimer::GetTimeInMilliseconds()-m_uiCamShakeStart)/1000.0f;
 	shakeStrength = Clamp(shakeStrength, 0.0f, 2.0f);
+#ifdef EXTRA_SETTINGS
+	shakeStrength *= CExtraSettings::ms_fCameraShake;
+#endif
 	int shakeRand = CGeneral::GetRandomNumber();
 	float shakeOffset = shakeStrength*0.1f;
 	GetMatrix().GetPosition().x += shakeOffset * ((shakeRand & 0xF) - 7);
@@ -571,7 +575,11 @@ CCamera::Process(void)
 	}
 
 	CalculateDerivedValues();
+#ifdef EXTRA_SETTINGS
+	CDraw::SetFOV(CExtraSettings::ProcessFOV(FOV));
+#else
 	CDraw::SetFOV(FOV);
+#endif
 
 	// Set RW camera
 #ifndef MASTER
@@ -616,7 +624,11 @@ CCamera::Process(void)
 
 	// LOD dist
 	if(!CCutsceneMgr::IsRunning() || CCutsceneMgr::UseLodMultiplier()){
+#ifdef EXTRA_SETTINGS
+		LODDistMultiplier = 70.0f/FOV;	// don't let FOV setting shorten the draw distance
+#else
 		LODDistMultiplier = 70.0f/CDraw::GetFOV();
+#endif
 
 		if(GetPosition().z > 55.0f && FindPlayerVehicle() && FindPlayerVehicle()->pHandling->Flags & (HANDLING_IS_HELI|HANDLING_IS_PLANE) ||
 		   FindPlayerPed()->m_attachedTo){
@@ -3977,8 +3989,13 @@ CCamera::Find3rdPersonCamTargetVector(float dist, CVector pos, CVector &source, 
 		float angleY = DEGTORAD((0.5f-m_f3rdPersonCHairMultY) * 1.8f * 0.5f * Cams[ActiveCam].FOV);
 		source = Cams[ActiveCam].Source;
 		target = Cams[ActiveCam].Front;
+#ifdef EXTRA_SETTINGS
+		target += Cams[ActiveCam].Up * Tan(angleY) * CExtraSettings::GetFOVScale();
+		target += CrossProduct(Cams[ActiveCam].Front, Cams[ActiveCam].Up) * Tan(angleX) * CExtraSettings::GetFOVScale();
+#else
 		target += Cams[ActiveCam].Up * Tan(angleY);
 		target += CrossProduct(Cams[ActiveCam].Front, Cams[ActiveCam].Up) * Tan(angleX);
+#endif
 		target.Normalise();
 		source += DotProduct(pos - source, target)*target;
 		target = dist*target + source;
@@ -3992,6 +4009,11 @@ CCamera::Find3rdPersonQuickAimPitch(void)
 	float clampedFrontZ = Clamp(Cams[ActiveCam].Front.z, -1.0f, 1.0f);
 
 	float rot = Asin(clampedFrontZ);
+
+#ifdef EXTRA_SETTINGS
+	if(CExtraSettings::GetFOVScale() != 1.0f)
+		return -(Atan(Tan(DEGTORAD((0.5f - m_f3rdPersonCHairMultY) * 1.8f * 0.5f * Cams[ActiveCam].FOV)) * CExtraSettings::GetFOVScale()) + rot);
+#endif
 
 	return -(DEGTORAD(((0.5f - m_f3rdPersonCHairMultY) * 1.8f * 0.5f * Cams[ActiveCam].FOV)) + rot);
 }

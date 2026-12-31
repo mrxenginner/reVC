@@ -95,6 +95,7 @@ mysrand(unsigned int seed)
 #ifdef CUSTOM_FRONTEND_OPTIONS
 #include "frontendoption.h"
 #include "settingsmenu.h"
+#include "extrasettings.h"
 
 
 
@@ -759,6 +760,9 @@ bool LoadINISettings()
 	CPopulation::MaxNumberOfPedsInUse = DEFAULT_MAX_NUMBER_OF_PEDS * CIniFile::PedNumberMultiplier;
 	CPopulation::MaxNumberOfPedsInUseInterior = DEFAULT_MAX_NUMBER_OF_PEDS_INTERIOR * CIniFile::PedNumberMultiplier;
 	CCarCtrl::MaxNumberOfCarsInUse = DEFAULT_MAX_NUMBER_OF_CARS * CIniFile::CarNumberMultiplier;
+#endif
+#ifdef EXTRA_SETTINGS
+	CExtraSettings::SettingsLoaded();
 #endif
 
 	return true;

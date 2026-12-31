@@ -7,6 +7,7 @@
 #include "FileMgr.h"
 #endif
 #include "Timer.h"
+#include "extrasettings.h"
 
 void
 AsciiToUnicode(const char *src, wchar *dst)
@@ -359,7 +360,11 @@ CFont::Initialise(void)
 
 #if !defined(GAMEPAD_MENU) && defined(BUTTON_ICONS)
 	// loaded in CMenuManager with GAMEPAD_MENU defined
+#ifdef EXTRA_SETTINGS
+	CExtraSettings::LoadButtonIcons();
+#else
 	LoadButtons("MODELS/X360BTNS.TXD");
+#endif
 #endif
 }
 

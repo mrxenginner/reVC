@@ -31,6 +31,7 @@
 #include "CarCtrl.h"
 #include "Population.h"
 #include "settingsmenu.h"
+#include "extrasettings.h"
 
 // Menu screens array is at the bottom of the file.
 
@@ -105,6 +106,36 @@
 	#define SELECT_CONTROLLER_TYPE  MENUACTION_CFO_SELECT, "FEC_TYP", { new CCFOSelect((int8*)&FrontEndMenuManager.m_PrefsControllerType, "Controller", "Type", controllerTypes, ARRAY_SIZE(controllerTypes), false, ControllerTypeAfterChange) }, 0, 0, MENUALIGN_LEFT,
 #else
 	#define SELECT_CONTROLLER_TYPE
+#endif
+
+#ifdef EXTRA_SETTINGS
+	#define FRAMERATECAP_SELECTOR MENUACTION_CFO_SELECT, "FEM_FRC", { new CCFOSelect(&CExtraSettings::ms_nFrameRateCap, "Graphics", "FrameRateCap", frameRateCaps, ARRAY_SIZE(frameRateCaps), false, FrameRateCapAfterChange) }, 0, 0, MENUALIGN_LEFT,
+	#define PARTICLES_SELECTOR MENUACTION_CFO_SELECT, "FEM_PRT", { new CCFOSelect(&CExtraSettings::ms_nParticles, "Graphics", "Particles", particleAmounts, ARRAY_SIZE(particleAmounts), false) }, 0, 0, MENUALIGN_LEFT,
+	#define CAMERA_EXTRAS \
+		MENUACTION_CFO_SLIDER, "FEC_FOV", { new CCFOSlider(&CExtraSettings::ms_fFOV, "Camera", "FieldOfView", FOV_SETTING_MIN, FOV_SETTING_MAX) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SLIDER, "FEC_SHK", { new CCFOSlider(&CExtraSettings::ms_fCameraShake, "Camera", "CameraShake", 0.0f, 1.0f) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SELECT, "FED_FLR", { new CCFOSelect((int8*)&CExtraSettings::ms_bLensFlare, "Camera", "LensFlare", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT,
+	#define DEADZONE_SLIDERS \
+		MENUACTION_CFO_SLIDER, "FEC_LDZ", { new CCFOSlider(&ControlsManager.m_lStickDeadzone, "Controller", "LeftStickDeadzone", DEADZONE_SETTING_MIN, DEADZONE_SETTING_MAX) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SLIDER, "FEC_RDZ", { new CCFOSlider(&ControlsManager.m_rStickDeadzone, "Controller", "RightStickDeadzone", DEADZONE_SETTING_MIN, DEADZONE_SETTING_MAX) }, 0, 0, MENUALIGN_LEFT,
+#else
+	#define FRAMERATECAP_SELECTOR
+	#define PARTICLES_SELECTOR
+	#define CAMERA_EXTRAS
+	#define DEADZONE_SLIDERS
+#endif
+
+#if defined(EXTRA_SETTINGS) && defined(ANISOTROPIC_FILTERING)
+	#define TEXTUREFILTERING_SELECTOR MENUACTION_CFO_SELECT, "FEM_AFL", { new CCFOSelect(&CExtraSettings::ms_nTextureFiltering, "Graphics", "TextureFiltering", textureFilterings, ARRAY_SIZE(textureFilterings), false, TextureFilteringAfterChange) }, 0, 0, MENUALIGN_LEFT,
+#else
+	#define TEXTUREFILTERING_SELECTOR
+#endif
+
+// GAMEPAD_MENU has controller type, which also picks the icons
+#if defined(EXTRA_SETTINGS) && defined(BUTTON_ICONS) && !defined(GAMEPAD_MENU)
+	#define BUTTONICONS_SELECTOR MENUACTION_CFO_SELECT, "FEC_ICO", { new CCFOSelect(&CExtraSettings::ms_nButtonIcons, "Controller", "ButtonIcons", buttonIcons, ARRAY_SIZE(buttonIcons), false, ButtonIconsAfterChange) }, 0, 0, MENUALIGN_LEFT,
+#else
+	#define BUTTONICONS_SELECTOR
 #endif
 
 const char *filterNames[] = { "FEM_NON", "FEM_SIM", "FEM_NRM", "FEM_MOB" };
@@ -396,6 +427,31 @@ void ControllerTypeAfterChange(int8 before, int8 after)
 }
 #endif
 
+#ifdef EXTRA_SETTINGS
+const char *frameRateCaps[] = { "FEV_30", "FEV_60", "FEV_75", "FEV_90", "FEV_120", "FEV_144", "FEV_165", "FEV_240" };
+const char *particleAmounts[] = { "FEM_LOW", "FEM_MED", "FEM_HIG" };
+
+void FrameRateCapAfterChange(int8 before, int8 after) {
+	CExtraSettings::SetFrameRateCap();
+}
+
+#ifdef ANISOTROPIC_FILTERING
+const char *textureFilterings[] = { "FEM_OFF", "FEV_2X", "FEV_4X", "FEV_8X", "FEV_16X" };
+
+void TextureFilteringAfterChange(int8 before, int8 after) {
+	CExtraSettings::UpdateLoadedTextures();
+}
+#endif
+
+#if defined(BUTTON_ICONS) && !defined(GAMEPAD_MENU)
+const char *buttonIcons[] = { "FEV_XBX", "FEV_PSN", "FEV_NSW" };
+
+void ButtonIconsAfterChange(int8 before, int8 after) {
+	CExtraSettings::LoadButtonIcons();
+}
+#endif
+#endif
+
 #ifdef TABBED_SETTINGS_MENU
 wchar* SettingsApplyDraw(bool *disabled, bool userHovering) {
 	if (!CSettingsMenu::HasPendingChanges())
@@ -422,6 +478,12 @@ void SettingsRevertButtonPress(int8 action) {
 
 	// Rows start below the tab bar, and 11 of them fit above the buttons
 	#define SETTINGS_LAYOUT new CCustomScreenLayout({40, 86, 23, true, true})
+#ifdef EXTRA_SETTINGS
+	// 13 rows
+	#define GRAPHICS_LAYOUT new CCustomScreenLayout({40, 84, 20, true, true})
+#else
+	#define GRAPHICS_LAYOUT SETTINGS_LAYOUT
+#endif
 #endif
 
 CMenuScreenCustom aScreens[] = {
@@ -488,6 +550,7 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_FRAMESYNC,	"FEM_VSC", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 #endif
 		MENUACTION_FRAMELIMIT,	"FEM_FRM", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
+		FRAMERATECAP_SELECTOR
 		MENUACTION_BRIGHTNESS,	"FED_BRI", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 		SETTINGS_FOOTER(MENUPAGE_DISPLAY_SETTINGS)
 	},
@@ -696,6 +759,8 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_CHANGEMENU,	"FEC_JOD", {nil, SAVESLOT_NONE, MENUPAGE_DETECT_JOYSTICK}, 0, 0, MENUALIGN_LEFT,
 #endif
 		MENUACTION_CHANGEMENU,	"FEC_MOU", {nil, SAVESLOT_NONE, MENUPAGE_MOUSE_CONTROLS}, 0, 0, MENUALIGN_LEFT,
+		DEADZONE_SLIDERS
+		BUTTONICONS_SELECTOR
 		SETTINGS_FOOTER(MENUPAGE_CONTROLLER_PC)
 	},
 #else
@@ -852,10 +917,12 @@ CMenuScreenCustom aScreens[] = {
 
 #ifdef TABBED_SETTINGS_MENU
 	// MENUPAGE_GRAPHICS_SETTINGS
-	{ "FET_SET", MENUPAGE_OPTIONS, SETTINGS_LAYOUT, nil,
+	{ "FET_SET", MENUPAGE_OPTIONS, GRAPHICS_LAYOUT, nil,
 		MENUACTION_DRAWDIST,	"FEM_LOD", { nil, SAVESLOT_NONE, MENUPAGE_GRAPHICS_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 		DENSITY_SLIDERS
 		MULTISAMPLING_SELECTOR
+		TEXTUREFILTERING_SELECTOR
+		PARTICLES_SELECTOR
 		ISLAND_LOADING_SELECTOR
 		DUALPASS_SELECTOR
 #ifdef EXTENDED_COLOURFILTER
@@ -873,6 +940,7 @@ CMenuScreenCustom aScreens[] = {
 #ifdef EXTENDED_COLOURFILTER
 		MOTIONBLUR_TOGGLE
 #endif
+		CAMERA_EXTRAS
 		CUTSCENE_BORDERS_TOGGLE
 		SETTINGS_FOOTER(MENUPAGE_CAMERA_SETTINGS)
 	},
