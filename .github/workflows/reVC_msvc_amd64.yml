@@ -18,7 +18,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       matrix:
-        platform: [win-amd64-librw_d3d9-oal, win-amd64-librw_gl3_glfw-oal]
+        platform: [win-amd64-librw_d3d9-oal, win-amd64-librw_d3d11-oal, win-amd64-librw_gl3_glfw-oal]
         buildtype: [Debug, Release]
     steps:
     - name: Add msbuild to PATH
@@ -53,8 +53,8 @@ jobs:
         # 7z a reVC_${{matrix.buildtype}}_${{matrix.platform}}.zip ./bin/${{matrix.platform}}/${{matrix.buildtype}}/*
     - name: Move binaries to gamefiles
       run: |
-        mv ./bin/${{matrix.platform}}/${{matrix.buildtype}}/reVC.exe ./gamefiles/
-        mv ./bin/${{matrix.platform}}/${{matrix.buildtype}}/reVC.pdb ./gamefiles/
+        mv ./bin/${{matrix.platform}}/${{matrix.buildtype}}/reVC*.exe ./gamefiles/
+        mv ./bin/${{matrix.platform}}/${{matrix.buildtype}}/reVC*.pdb ./gamefiles/
         mv ./bin/${{matrix.platform}}/${{matrix.buildtype}}/SDL3.dll ./gamefiles/
     - name: Move dynamic dependencies to gamefiles
       run: |

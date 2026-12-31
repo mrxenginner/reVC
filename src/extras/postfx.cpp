@@ -151,9 +151,9 @@ CPostFX::Open(RwCamera *cam)
 
 
 #ifdef RW_D3D9
-#include "shaders/obj/colourfilterVC_PS.inc"
+#include D3DSHADER(shaders/obj/colourfilterVC_PS.inc, shaders/d3d11/colourfilterVC_PS.inc)
 	colourfilterVC_PS = rw::d3d::createPixelShader(colourfilterVC_PS_cso);
-#include "shaders/obj/contrastPS.inc"
+#include D3DSHADER(shaders/obj/contrastPS.inc, shaders/d3d11/contrastPS.inc)
 	contrast_PS = rw::d3d::createPixelShader(contrastPS_cso);
 #endif
 #ifdef RW_OPENGL

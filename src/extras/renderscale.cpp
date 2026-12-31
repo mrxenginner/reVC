@@ -51,9 +51,9 @@ CRenderScale::Open(void)
 	ms_bOpened = true;
 
 #ifdef RW_D3D9
-#include "shaders/obj/fsrEasu_PS.inc"
+#include D3DSHADER(shaders/obj/fsrEasu_PS.inc, shaders/d3d11/fsrEasu_PS.inc)
 	easuShader = rw::d3d::createPixelShader(fsrEasu_PS_cso);
-#include "shaders/obj/fsrRcas_PS.inc"
+#include D3DSHADER(shaders/obj/fsrRcas_PS.inc, shaders/d3d11/fsrRcas_PS.inc)
 	rcasShader = rw::d3d::createPixelShader(fsrRcas_PS_cso);
 #endif
 #ifdef RW_OPENGL

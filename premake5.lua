@@ -218,6 +218,7 @@ workspace "reVC"
 			"win-x86-librw_d3d9-oal",
 			"win-x86-librw_gl3_glfw-oal",
 			"win-amd64-librw_d3d9-oal",
+			"win-amd64-librw_d3d11-oal",
 			"win-amd64-librw_gl3_glfw-oal",
 		}
 
@@ -297,6 +298,13 @@ workspace "reVC"
 		defines { "RW_D3D9" }
 		if(not _OPTIONS["with-librw"]) then
 			libdirs { path.join(Librw, "lib/win-%{getarch(cfg.architecture)}-d3d9/%{cfg.buildcfg}") }
+		end
+
+	-- implements the parts of D3D9 that are used with D3D11, so both are defined
+	filter { "platforms:*librw_d3d11*" }
+		defines { "RW_D3D9", "RW_D3D11" }
+		if(not _OPTIONS["with-librw"]) then
+			libdirs { path.join(Librw, "lib/win-%{getarch(cfg.architecture)}-d3d11/%{cfg.buildcfg}") }
 		end
 
 	filter "platforms:*librw_gl3_glfw*"
@@ -644,6 +652,12 @@ project "reVC"
 	filter "platforms:*d3d9*"
 		defines { "USE_D3D9" }
 		links { "d3d9" }
+
+	-- other name so it can be in the same directory as the D3D9 version
+	filter "platforms:*d3d11*"
+		targetname "reVC_dx11"
+		defines { "USE_D3D9" }
+		links { "d3d11", "dxgi" }
 
 	filter "platforms:*x86*d3d*"
 		includedirs { "sdk/dx8sdk/include" }

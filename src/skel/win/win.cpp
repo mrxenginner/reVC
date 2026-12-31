@@ -2150,6 +2150,12 @@ WinMain(HINSTANCE instance,
 	RwChar **argv;
 	SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, nil, SPIF_SENDCHANGE);
 
+#ifdef RW_D3D11
+	// Otherwise Windows scales the picture if the desktop isn't at 100%,
+	// and our buffers could never be shown directly
+	SetProcessDPIAware();
+#endif
+
 #ifndef MASTER
 	if (strstr(cmdLine, "-console"))
 	{

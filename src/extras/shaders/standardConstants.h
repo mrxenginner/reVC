@@ -17,12 +17,24 @@ float4		ambientLight	: register(c15);
 
 #include "lighting.h"
 
+#ifdef D3D11
+// There are no integer registers anymore, and floats aren't converted
+cbuffer IntegerConstants : register(b1)
+{
+	int4 numLights[3];
+};
+#define numDirLights (numLights[0].x)
+#define numPointLights (numLights[1].x)
+#define numSpotLights (numLights[2].x)
+float4 firstLight : register(c16);
+#else
 int numDirLights : register(i0);
 int numPointLights : register(i1);
 int numSpotLights : register(i2);
 int4 firstLight : register(c16);
+#endif
 Light lights[8] : register(c17);
 
-#define firstDirLight (firstLight.x)
-#define firstPointLight (firstLight.y)
-#define firstSpotLight (firstLight.z)
+#define firstDirLight ((int)firstLight.x)
+#define firstPointLight ((int)firstLight.y)
+#define firstSpotLight ((int)firstLight.z)

@@ -1,6 +1,6 @@
 struct VS_out {
 	float4 Position		: POSITION;
-	float2 TexCoord0	: TEXCOORD0;
+	float3 TexCoord0	: TEXCOORD0;
 	float2 TexCoord1	: TEXCOORD1;
 	float4 Color		: COLOR0;
 };

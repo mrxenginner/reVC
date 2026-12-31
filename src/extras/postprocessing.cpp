@@ -94,9 +94,9 @@ CPostProcessing::Open(void)
 	ms_bOpened = true;
 
 #ifdef RW_D3D9
-#include "shaders/obj/fxaa_PS.inc"
+#include D3DSHADER(shaders/obj/fxaa_PS.inc, shaders/d3d11/fxaa_PS.inc)
 	fxaaShader = rw::d3d::createPixelShader(fxaa_PS_cso);
-#include "shaders/obj/postProcess_PS.inc"
+#include D3DSHADER(shaders/obj/postProcess_PS.inc, shaders/d3d11/postProcess_PS.inc)
 	combinedShader = rw::d3d::createPixelShader(postProcess_PS_cso);
 #endif
 #ifdef RW_OPENGL

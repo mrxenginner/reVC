@@ -151,11 +151,11 @@ CreateVehiclePipe(void)
 		fp = ReadTweakValueTable(fp, SpecColor);
 	}
 
-#include "shaders/obj/neoVehicle_VS.inc"
+#include D3DSHADER(shaders/obj/neoVehicle_VS.inc, shaders/d3d11/neoVehicle_VS.inc)
 	neoVehicle_VS = rw::d3d::createVertexShader(neoVehicle_VS_cso);
 	assert(neoVehicle_VS);
 
-#include "shaders/obj/neoVehicle_PS.inc"
+#include D3DSHADER(shaders/obj/neoVehicle_PS.inc, shaders/d3d11/neoVehicle_PS.inc)
 	neoVehicle_PS = rw::d3d::createPixelShader(neoVehicle_PS_cso);
 	assert(neoVehicle_PS);
 
@@ -227,7 +227,12 @@ worldRenderCB(rw::Atomic *atomic, rw::d3d9::InstanceDataHeader *header)
 			lightfactor[0] = lightfactor[1] = lightfactor[2] = WorldLightmapBlend.Get()*LightmapMult;
 		}else{
 		notex:
+#ifdef RW_D3D11
+			// has to have everything the pixel shader reads
+			setVertexShader(neoWorld_VS);
+#else
 			setVertexShader(default_amb_VS);
+#endif
 
 			d3d::setTexture(1, nil);
 			lightfactor[0] = lightfactor[1] = lightfactor[2] = 0.0f;
@@ -261,11 +266,11 @@ CreateWorldPipe(void)
 	else
 		ReadTweakValueTable((char*)work_buff, WorldLightmapBlend);
 
-#include "shaders/obj/default_UV2_VS.inc"
+#include D3DSHADER(shaders/obj/default_UV2_VS.inc, shaders/d3d11/default_UV2_VS.inc)
 	neoWorld_VS = rw::d3d::createVertexShader(default_UV2_VS_cso);
 	assert(neoWorld_VS);
 
-#include "shaders/obj/neoWorldVC_PS.inc"
+#include D3DSHADER(shaders/obj/neoWorldVC_PS.inc, shaders/d3d11/neoWorldVC_PS.inc)
 	neoWorldVC_PS = rw::d3d::createPixelShader(neoWorldVC_PS_cso);
 	assert(neoWorldVC_PS);
 
@@ -348,11 +353,11 @@ glossRenderCB(rw::Atomic *atomic, rw::d3d9::InstanceDataHeader *header)
 void
 CreateGlossPipe(void)
 {
-#include "shaders/obj/neoGloss_VS.inc"
+#include D3DSHADER(shaders/obj/neoGloss_VS.inc, shaders/d3d11/neoGloss_VS.inc)
 	neoGloss_VS = rw::d3d::createVertexShader(neoGloss_VS_cso);
 	assert(neoGloss_VS);
 
-#include "shaders/obj/neoGloss_PS.inc"
+#include D3DSHADER(shaders/obj/neoGloss_PS.inc, shaders/d3d11/neoGloss_PS.inc)
 	neoGloss_PS = rw::d3d::createPixelShader(neoGloss_PS_cso);
 	assert(neoGloss_PS);
 
@@ -515,11 +520,11 @@ CreateRimLightPipes(void)
 	}
 
 
-#include "shaders/obj/neoRim_VS.inc"
+#include D3DSHADER(shaders/obj/neoRim_VS.inc, shaders/d3d11/neoRim_VS.inc)
 	neoRim_VS = rw::d3d::createVertexShader(neoRim_VS_cso);
 	assert(neoRim_VS);
 
-#include "shaders/obj/neoRimSkin_VS.inc"
+#include D3DSHADER(shaders/obj/neoRimSkin_VS.inc, shaders/d3d11/neoRimSkin_VS.inc)
 	neoRimSkin_VS = rw::d3d::createVertexShader(neoRimSkin_VS_cso);
 	assert(neoRimSkin_VS);
 
