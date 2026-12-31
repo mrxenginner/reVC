@@ -12,6 +12,7 @@
 #include "Camera.h"
 #include "MBlur.h"
 #include "postfx.h"
+#include "postprocessing.h"
 
 RwRaster *CPostFX::pFrontBuffer;
 RwRaster *CPostFX::pBackBuffer;
@@ -43,6 +44,9 @@ CPostFX::InitOnce(void)
 	u_blurcolor = rw::gl3::registerUniform("u_blurcolor");
 	u_contrastAdd = rw::gl3::registerUniform("u_contrastAdd");
 	u_contrastMult = rw::gl3::registerUniform("u_contrastMult");
+#endif
+#ifdef POST_PROCESSING
+	CPostProcessing::InitOnce();
 #endif
 }
 
@@ -178,6 +182,9 @@ CPostFX::Open(RwCamera *cam)
 void
 CPostFX::Close(void)
 {
+#ifdef POST_PROCESSING
+	CPostProcessing::Close();
+#endif
 	if(pFrontBuffer){
 		RwRasterDestroy(pFrontBuffer);
 		pFrontBuffer = nil;

@@ -23,6 +23,7 @@
 #include "IniFile.h"
 #include "RwHelper.h"
 #include "postfx.h"
+#include "postprocessing.h"
 #include "custompipes.h"
 
 #define MENU_X_LEFT_ALIGNED(x) SCALE_AND_CENTER_X(x)
@@ -112,6 +113,14 @@ static SettingsText aTexts[] = {
 	{ "FEV_XBX", "XBOX" },
 	{ "FEV_PSN", "PLAYSTATION" },
 	{ "FEV_NSW", "SWITCH" },
+#endif
+#ifdef POST_PROCESSING
+	{ "FED_CTR", "CONTRAST" },
+	{ "FED_SHP", "SHARPNESS" },
+	{ "FEM_FXA", "FXAA" },
+	{ "FEC_GRN", "FILM GRAIN" },
+	{ "FEC_VIG", "VIGNETTE" },
+	{ "FEC_CHR", "CHROMATIC ABERRATION" },
 #endif
 #ifdef DISPLAY_OPTIONS
 	{ "FEM_RFR", "REFRESH RATE" },
@@ -215,11 +224,18 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEM_FRM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Holds the game at 30 frames per second, the speed it was made for." },
 #endif
 	{ "FED_BRI", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Makes the picture darker or brighter." },
+#ifdef POST_PROCESSING
+	{ "FED_CTR", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Difference between dark and bright parts of the game. The middle is the original look." },
+	{ "FED_SHP", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Brings out fine detail. Helps against the blur of FXAA." },
+#endif
 	// Graphics
 	{ "FEM_LOD", SETTING_LIVE, COST_MEDIUM, COST_MEDIUM, COST_LOW, "How far away buildings and objects keep their full detail." },
 	{ "FEM_PED", SETTING_LIVE, COST_LOW, COST_MEDIUM, COST_LOW, "How many people walk the streets." },
 	{ "FEM_CAR", SETTING_LIVE, COST_LOW, COST_MEDIUM, COST_LOW, "How many cars are on the road." },
 	{ "FED_AAS", SETTING_APPLY_VIDEO, COST_MEDIUM, COST_NONE, COST_HIGH, "Smooths jagged edges. Higher is smoother." },
+#ifdef POST_PROCESSING
+	{ "FEM_FXA", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Smooths all edges in the finished picture, also of plants and wires. Slightly blurry." },
+#endif
 	{ "FEM_ISL", SETTING_APPLY, COST_NONE, COST_LOW, COST_HIGH, "How much of the map stays loaded. Higher means less loading between islands." },
 	{ "FEM_2PR", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "Draws see-through edges in two passes, like the PS2 version." },
 	{ "FED_CLF", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Tints the picture. Normal is the PS2 look, Mobile is the phone version's." },
@@ -237,6 +253,11 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEC_FOV", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "How much you see around you. Not used by scopes and cutscenes." },
 	{ "FEC_SHK", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How much explosions and crashes shake the picture." },
 	{ "FED_FLR", SETTING_LIVE, COST_LOW, COST_NONE, COST_NONE, "Shows light spots across the picture when you look at the sun or headlights." },
+#endif
+#ifdef POST_PROCESSING
+	{ "FEC_GRN", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Adds moving noise, like on old film." },
+	{ "FEC_VIG", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Darkens the corners of the picture." },
+	{ "FEC_CHR", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Splits colours near the corners, like a cheap camera lens." },
 #endif
 	{ "FED_MBL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Blends in the last frame, which leaves a trail behind movement." },
 	{ "FEC_FRC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Lets you turn the camera freely around the player and cars." },
@@ -706,6 +727,10 @@ GetDefault(const CMenuScreenCustom::CMenuEntry &entry, float &value)
 {
 #ifdef EXTRA_SETTINGS
 	if ((entry.m_Action == MENUACTION_CFO_SELECT || entry.m_Action == MENUACTION_CFO_SLIDER) && CExtraSettings::GetDefault(entry.m_CFO->value, value))
+		return true;
+#endif
+#ifdef POST_PROCESSING
+	if ((entry.m_Action == MENUACTION_CFO_SELECT || entry.m_Action == MENUACTION_CFO_SLIDER) && CPostProcessing::GetDefault(entry.m_CFO->value, value))
 		return true;
 #endif
 

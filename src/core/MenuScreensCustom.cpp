@@ -18,6 +18,7 @@
 #include "main.h"
 #include "MBlur.h"
 #include "postfx.h"
+#include "postprocessing.h"
 #include "custompipes.h"
 #include "RwHelper.h"
 #include "Text.h"
@@ -137,6 +138,21 @@
 	#define TEXTUREFILTERING_SELECTOR MENUACTION_CFO_SELECT, "FEM_AFL", { new CCFOSelect(&CExtraSettings::ms_nTextureFiltering, "Graphics", "TextureFiltering", textureFilterings, ARRAY_SIZE(textureFilterings), false, TextureFilteringAfterChange) }, 0, 0, MENUALIGN_LEFT,
 #else
 	#define TEXTUREFILTERING_SELECTOR
+#endif
+
+#ifdef POST_PROCESSING
+	#define FXAA_TOGGLE MENUACTION_CFO_SELECT, "FEM_FXA", { new CCFOSelect((int8*)&CPostProcessing::ms_bFXAA, "Graphics", "FXAA", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT,
+	#define PICTURE_SLIDERS \
+		MENUACTION_CFO_SLIDER, "FED_CTR", { new CCFOSlider(&CPostProcessing::ms_fContrast, "Graphics", "Contrast", CONTRAST_SETTING_MIN, CONTRAST_SETTING_MAX) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SLIDER, "FED_SHP", { new CCFOSlider(&CPostProcessing::ms_fSharpness, "Graphics", "Sharpness", 0.0f, 1.0f) }, 0, 0, MENUALIGN_LEFT,
+	#define LENS_SLIDERS \
+		MENUACTION_CFO_SLIDER, "FEC_GRN", { new CCFOSlider(&CPostProcessing::ms_fFilmGrain, "Camera", "FilmGrain", 0.0f, 1.0f) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SLIDER, "FEC_VIG", { new CCFOSlider(&CPostProcessing::ms_fVignette, "Camera", "Vignette", 0.0f, 1.0f) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SLIDER, "FEC_CHR", { new CCFOSlider(&CPostProcessing::ms_fChromaticAberration, "Camera", "ChromaticAberration", 0.0f, 1.0f) }, 0, 0, MENUALIGN_LEFT,
+#else
+	#define FXAA_TOGGLE
+	#define PICTURE_SLIDERS
+	#define LENS_SLIDERS
 #endif
 
 // GAMEPAD_MENU has controller type, which also picks the icons
@@ -506,8 +522,8 @@ void SettingsRevertButtonPress(int8 action) {
 	// Rows start below the tab bar, and 11 of them fit above the buttons
 	#define SETTINGS_LAYOUT new CCustomScreenLayout({40, 86, 23, true, true})
 #ifdef EXTRA_SETTINGS
-	// 13 rows
-	#define GRAPHICS_LAYOUT new CCustomScreenLayout({40, 84, 20, true, true})
+	// 14 rows
+	#define GRAPHICS_LAYOUT new CCustomScreenLayout({40, 82, 18, true, true})
 #else
 	#define GRAPHICS_LAYOUT SETTINGS_LAYOUT
 #endif
@@ -584,6 +600,7 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_FRAMELIMIT,	"FEM_FRM", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 #endif
 		MENUACTION_BRIGHTNESS,	"FED_BRI", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
+		PICTURE_SLIDERS
 		SETTINGS_FOOTER(MENUPAGE_DISPLAY_SETTINGS)
 	},
 #elif !defined GRAPHICS_MENU_OPTIONS
@@ -953,6 +970,7 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_DRAWDIST,	"FEM_LOD", { nil, SAVESLOT_NONE, MENUPAGE_GRAPHICS_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 		DENSITY_SLIDERS
 		MULTISAMPLING_SELECTOR
+		FXAA_TOGGLE
 		TEXTUREFILTERING_SELECTOR
 		PARTICLES_SELECTOR
 		ISLAND_LOADING_SELECTOR
@@ -973,6 +991,7 @@ CMenuScreenCustom aScreens[] = {
 		MOTIONBLUR_TOGGLE
 #endif
 		CAMERA_EXTRAS
+		LENS_SLIDERS
 		CUTSCENE_BORDERS_TOGGLE
 		SETTINGS_FOOTER(MENUPAGE_CAMERA_SETTINGS)
 	},

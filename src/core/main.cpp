@@ -72,6 +72,7 @@
 #include "Occlusion.h"
 #include "Ropes.h"
 #include "postfx.h"
+#include "postprocessing.h"
 #include "custompipes.h"
 #include "screendroplets.h"
 #include "VarConsole.h"
@@ -1651,6 +1652,12 @@ Idle(void *arg)
 		tbStartTimer(0, "RenderMotionBlur");
 		TheCamera.RenderMotionBlur();
 		tbEndTimer("RenderMotionBlur");
+
+#ifdef POST_PROCESSING
+		tbStartTimer(0, "PostProcessing");
+		CPostProcessing::Render(Scene.camera); // before the HUD, that should stay as it is
+		tbEndTimer("PostProcessing");
+#endif
 
 		tbStartTimer(0, "Render2dStuff");
 		Render2dStuff();

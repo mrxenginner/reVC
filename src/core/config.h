@@ -390,6 +390,9 @@ enum Config {
 #		if defined(IMPROVED_VIDEOMODE) && !defined(GTA_HANDHELD)
 #			define TABBED_SETTINGS_MENU // one settings screen with tabs, descriptions and Apply/Revert/Reset. needs GRAPHICS_MENU_OPTIONS
 #			define EXTRA_SETTINGS // frame rate cap, texture filtering, particles, FOV, camera shake, lens flare, dead zones, button icons. needs TABBED_SETTINGS_MENU
+#			ifdef EXTENDED_COLOURFILTER
+#				define POST_PROCESSING // contrast, sharpness, FXAA, film grain, vignette, chromatic aberration. needs EXTRA_SETTINGS
+#			endif
 #			if defined(LIBRW) && !defined(LIBRW_SDL2)
 #				define DISPLAY_OPTIONS // borderless window, monitor, refresh rate and half vsync. needs TABBED_SETTINGS_MENU
 #			endif
