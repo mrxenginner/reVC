@@ -1,0 +1,1067 @@
+#define FORCE_PC_SCALING // same as Frontend.cpp
+#include "common.h"
+
+#ifdef TABBED_SETTINGS_MENU
+
+#include "main.h"
+#include "platform.h"
+#include "crossplatform.h"
+#include "Frontend.h"
+#include "settingsmenu.h"
+#include "Font.h"
+#include "Text.h"
+#include "Timer.h"
+#include "Pad.h"
+#include "ControllerConfig.h"
+#include "DMAudio.h"
+#include "Camera.h"
+#include "Vehicle.h"
+#include "Renderer.h"
+#include "MBlur.h"
+#include "IniFile.h"
+#include "RwHelper.h"
+#include "postfx.h"
+#include "custompipes.h"
+
+#define MENU_X_LEFT_ALIGNED(x) SCALE_AND_CENTER_X(x)
+#define MENU_X(x) SCREEN_SCALE_X(x)
+#define MENU_Y(y) SCREEN_SCALE_Y(y)
+
+#define TABS_LEFT 165.0f
+#define TABS_RIGHT 612.0f
+#define TABS_Y 54.0f
+#define TABS_HEIGHT 16.0f
+#define TABS_X_SCALE 0.42f
+#define TABS_Y_SCALE 0.8f
+
+#define DESCRIPTION_X 40.0f
+#define DESCRIPTION_Y 373.0f
+#define DESCRIPTION_COST_Y 387.0f
+
+#define CONFIRM_LEFT 120.0f
+#define CONFIRM_RIGHT 520.0f
+#define CONFIRM_TOP 160.0f
+#define CONFIRM_BOTTOM 280.0f
+#define CONFIRM_BUTTON_Y 242.0f
+#define CONFIRM_KEEP_X 230.0f
+#define CONFIRM_REVERT_X 410.0f
+#define CONFIRM_BUTTON_HALF_WIDTH 70.0f
+
+static const CRGBA TEXT_COLOR(255, 150, 225, 255);
+static const CRGBA DARK_COLOR(195, 90, 165, 255);
+static const CRGBA HIGHLIGHT_COLOR(25, 130, 70, 255);
+static const CRGBA COST_COLOR(97, 194, 247, 255);
+
+struct SettingsTab
+{
+	int32 screen;
+	const char *name;
+};
+
+static const SettingsTab aTabs[] = {
+	{ MENUPAGE_DISPLAY_SETTINGS, "FEH_DIS" },
+	{ MENUPAGE_GRAPHICS_SETTINGS, "FEH_GRA" },
+	{ MENUPAGE_CAMERA_SETTINGS, "FEH_CAM" },
+	{ MENUPAGE_CONTROLLER_PC, "FEH_CON" },
+	{ MENUPAGE_SOUND_SETTINGS, "FEH_AUD" },
+	{ MENUPAGE_ACCESSIBILITY_SETTINGS, "FEH_ACC" },
+};
+#define NUM_TABS ((int32)ARRAY_SIZE(aTabs))
+
+// Strings that aren't in the GXT files. English only until the GXT files are rebuilt with these keys.
+struct SettingsText
+{
+	const char *key;
+	const char *text;
+	wchar converted[32];
+};
+
+static SettingsText aTexts[] = {
+	{ "FET_SET", "SETTINGS" },
+	{ "FEH_GRA", "GRAPHICS" },
+	{ "FEH_CAM", "CAMERA" },
+	{ "FEH_ACC", "ACCESSIBILITY" },
+	{ "FET_RVT", "REVERT" },
+	{ "FEV_KEP", "KEEP" },
+};
+
+enum
+{
+	COST_NONE,
+	COST_LOW,
+	COST_MEDIUM,
+	COST_HIGH
+};
+
+static const char *aCostNames[] = { "NONE", "LOW", "MEDIUM", "HIGH" };
+
+enum
+{
+	SETTING_LIVE,			// in use as soon as it's changed
+	SETTING_APPLY,			// needs Apply
+	SETTING_APPLY_MAINMENU,	// needs Apply, and can't be changed during a game
+	SETTING_NOTAG			// opens another page or is a button
+};
+
+struct SettingsDescription
+{
+	const char *key;
+	uint8 type;
+	uint8 gpu;
+	uint8 cpu;
+	uint8 vram;
+	const char *text;
+};
+
+// Costs are estimates from what the code does with the setting, compared to the rest of this game.
+static const SettingsDescription aDescriptions[] = {
+	// Display
+	{ "FED_RES", SETTING_APPLY_MAINMENU, COST_HIGH, COST_NONE, COST_MEDIUM, "Size of the picture. Higher is sharper." },
+	{ "FEM_SCF", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "Runs the game on the full screen or in a window." },
+	{ "FED_WIS", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "Shape of the picture. Auto follows the resolution." },
+	{ "FEM_VSC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Stops tearing by waiting for the screen. Controls can feel slightly slower." },
+	{ "FEM_FRM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Holds the game at 30 frames per second, the speed it was made for." },
+	{ "FED_BRI", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Makes the picture darker or brighter." },
+	// Graphics
+	{ "FEM_LOD", SETTING_LIVE, COST_MEDIUM, COST_MEDIUM, COST_LOW, "How far away buildings and objects keep their full detail." },
+	{ "FEM_PED", SETTING_LIVE, COST_LOW, COST_MEDIUM, COST_LOW, "How many people walk the streets." },
+	{ "FEM_CAR", SETTING_LIVE, COST_LOW, COST_MEDIUM, COST_LOW, "How many cars are on the road." },
+	{ "FED_AAS", SETTING_APPLY_MAINMENU, COST_MEDIUM, COST_NONE, COST_HIGH, "Smooths jagged edges. Higher is smoother." },
+	{ "FEM_ISL", SETTING_APPLY, COST_NONE, COST_LOW, COST_HIGH, "How much of the map stays loaded. Higher means less loading between islands." },
+	{ "FEM_2PR", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "Draws see-through edges in two passes, like the PS2 version." },
+	{ "FED_CLF", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Tints the picture. Normal is the PS2 look, Mobile is the phone version's." },
+	{ "FED_TRA", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Adds the PS2 colour tint and light trails." },
+	{ "FED_VPL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "How car paint reflects light. Neo is closer to the Xbox version." },
+	{ "FED_PRM", SETTING_LIVE, COST_LOW, COST_NONE, COST_NONE, "Adds a soft light around the edges of people." },
+	{ "FED_WLM", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Uses baked light maps on parts of the world that have them." },
+	{ "FED_RGL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Adds shine to roads." },
+	// Camera
+	{ "FED_MBL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Blends in the last frame, which leaves a trail behind movement." },
+	{ "FEC_FRC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Lets you turn the camera freely around the player and cars." },
+	{ "FEM_CSB", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows black bars above and below cutscenes." },
+	// Controls
+	{ "FET_STI", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Standard aims with the mouse. Classic uses the GTA III controls." },
+	{ "FEC_RED", SETTING_NOTAG, 0, 0, 0, "Change which keys and buttons do what." },
+	{ "FET_AGS", SETTING_NOTAG, 0, 0, 0, "Button layout, vibration and controller type." },
+	{ "FEC_JOD", SETTING_NOTAG, 0, 0, 0, "Pick the controller to play with." },
+	{ "FEC_MOU", SETTING_NOTAG, 0, 0, 0, "Mouse speed, inverted look and mouse steering." },
+	{ "FEC_MSH", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the view turns when you move the mouse." },
+	{ "FEC_IVV", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Swaps up and down when you look with the mouse." },
+	{ "FEC_ILU", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Swaps up and down when you look with a controller." },
+	{ "FET_MST", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Steers cars with the mouse. Only for Standard controls." },
+	// Audio
+	{ "FEA_MUS", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Volume of the radio and music." },
+	{ "FEA_SFX", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Volume of voices, cars, weapons and the city." },
+	{ "FEA_MPB", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Makes your own MP3 station louder." },
+	{ "FEA_3DH", SETTING_APPLY, COST_NONE, COST_LOW, COST_NONE, "The device that plays the game's sound." },
+#ifdef AUDIO_OAL
+	{ "FEA_SPK", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Not used by this version: OpenAL follows your system's speaker setup." },
+#else
+	{ "FEA_SPK", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Matches the sound to headphones, two speakers or four." },
+#endif
+	{ "FET_DAM", SETTING_LIVE, COST_NONE, COST_LOW, COST_NONE, "Adds echo that fits the place you are in." },
+	{ "FEA_RSS", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "The station that plays in this menu." },
+	// Accessibility
+	{ "FED_SUB", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows speech as text." },
+	{ "FED_HUD", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows health, money, weapon and time." },
+	{ "FED_RDR", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows the radar with the map, with markers only, or not at all." },
+	{ "MAP_LEG", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows what each map symbol means." },
+	// Buttons
+	{ "FET_APP", SETTING_NOTAG, 0, 0, 0, "Use the changes on this tab that are waiting." },
+	{ "FET_RVT", SETTING_NOTAG, 0, 0, 0, "Put this tab back to how it was when you opened Settings." },
+	{ "FET_DEF", SETTING_NOTAG, 0, 0, 0, "Set this tab to its defaults. Resolution and screen format stay the same." },
+};
+
+// ---- Helpers
+
+static CMenuScreenCustom::CMenuEntry&
+GetEntry(int32 screen, int32 option)
+{
+	return aScreens[screen].m_aEntries[option];
+}
+
+static int32
+GetTabIndex(int32 screen)
+{
+	for (int32 i = 0; i < NUM_TABS; i++) {
+		if (aTabs[i].screen == screen)
+			return i;
+	}
+	return -1;
+}
+
+// Pages that are opened from a tab, so they belong to the same visit to the settings
+static bool
+IsSubPage(int32 screen)
+{
+	switch (screen) {
+	case MENUPAGE_KEYBOARD_CONTROLS:
+	case MENUPAGE_MOUSE_CONTROLS:
+#ifdef GAMEPAD_MENU
+	case MENUPAGE_CONTROLLER_SETTINGS:
+#endif
+#ifdef DETECT_JOYSTICK_MENU
+	case MENUPAGE_DETECT_JOYSTICK:
+#endif
+		return true;
+	}
+	return false;
+}
+
+static bool
+IsTabAvailable(int32 tab)
+{
+	return aTabs[tab].screen != MENUPAGE_SOUND_SETTINGS || FrontEndMenuManager.m_nPrefsAudio3DProviderIndex != NO_AUDIO_PROVIDER;
+}
+
+static bool
+IsMultiSamplingEntry(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	return entry.m_Action == MENUACTION_CFO_DYNAMIC && strcmp(entry.m_EntryName, "FED_AAS") == 0;
+}
+
+static bool
+IsWindowedEntry(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	return entry.m_Action == MENUACTION_CFO_SELECT && entry.m_CFO->value == &FrontEndMenuManager.m_nPrefsWindowed;
+}
+
+static bool
+IsVideoEntry(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	return entry.m_Action == MENUACTION_SCREENRES || IsWindowedEntry(entry) || IsMultiSamplingEntry(entry);
+}
+
+static bool
+IsPending(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	if (entry.m_Action == MENUACTION_SCREENRES)
+		return FrontEndMenuManager.m_nDisplayVideoMode != FrontEndMenuManager.m_nPrefsVideoMode;
+	if (entry.m_Action == MENUACTION_AUDIOHW)
+		return FrontEndMenuManager.m_nPrefsAudio3DProviderIndex != NO_AUDIO_PROVIDER
+			&& FrontEndMenuManager.m_nPrefsAudio3DProviderIndex != DMAudio.GetCurrent3DProviderIndex();
+#ifdef MULTISAMPLING
+	if (IsMultiSamplingEntry(entry))
+		return FrontEndMenuManager.m_nDisplayMSAALevel != FrontEndMenuManager.m_nPrefsMSAALevel;
+#endif
+	if (entry.m_Action == MENUACTION_CFO_SELECT && entry.m_CFOSelect->onlyApplyOnEnter)
+		return entry.m_CFOSelect->displayedValue != *(int8*)entry.m_CFO->value;
+	return false;
+}
+
+// ---- Video mode changes. The new mode isn't saved until it's confirmed, so that a restart brings back the old one.
+
+struct VideoState
+{
+	int32 mode;
+	int32 windowed;
+	int8 msaaLevel;
+
+	bool operator!=(const VideoState &other) const {
+		return mode != other.mode || windowed != other.windowed || msaaLevel != other.msaaLevel;
+	}
+};
+
+bool CSettingsMenu::ms_bConfirmingVideo = false;
+static VideoState oldVideoState;
+static uint32 confirmStartTime;
+static bool confirmTimerStarted;
+static bool keepSelected;
+
+static VideoState
+GetVideoState(void)
+{
+	VideoState state;
+	state.mode = FrontEndMenuManager.m_nPrefsVideoMode;
+	state.windowed = FrontEndMenuManager.m_nPrefsWindowed;
+#ifdef MULTISAMPLING
+	state.msaaLevel = FrontEndMenuManager.m_nPrefsMSAALevel;
+#else
+	state.msaaLevel = 0;
+#endif
+	return state;
+}
+
+static void
+SetVideoState(const VideoState &state)
+{
+	FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode = state.mode;
+	FrontEndMenuManager.m_nPrefsWindowed = state.windowed;
+#ifdef MULTISAMPLING
+	FrontEndMenuManager.m_nPrefsMSAALevel = FrontEndMenuManager.m_nDisplayMSAALevel = state.msaaLevel;
+#endif
+	CSettingsMenu::DiscardPendingChanges(); // sync displayed values
+
+	_psSelectScreenVM(state.mode);
+	DMAudio.ChangeMusicMode(MUSICMODE_FRONTEND);
+	DMAudio.Service();
+	FrontEndMenuManager.CentreMousePointer();
+	FrontEndMenuManager.m_nOptionHighlightTransitionBlend = 0;
+}
+
+// ---- Reading and writing the value of any option
+
+static bool
+GetValue(const CMenuScreenCustom::CMenuEntry &entry, float &value)
+{
+	switch (entry.m_Action) {
+	case MENUACTION_BRIGHTNESS: value = FrontEndMenuManager.m_PrefsBrightness; break;
+	case MENUACTION_DRAWDIST: value = FrontEndMenuManager.m_PrefsLOD; break;
+	case MENUACTION_FRAMESYNC: value = FrontEndMenuManager.m_PrefsVsyncDisp; break;
+	case MENUACTION_FRAMELIMIT: value = FrontEndMenuManager.m_PrefsFrameLimiter; break;
+	case MENUACTION_TRAILS: value = CMBlur::BlurOn; break;
+	case MENUACTION_SUBTITLES: value = FrontEndMenuManager.m_PrefsShowSubtitles; break;
+	case MENUACTION_WIDESCREEN: value = FrontEndMenuManager.m_PrefsUseWideScreen; break;
+	case MENUACTION_LEGENDS: value = FrontEndMenuManager.m_PrefsShowLegends; break;
+	case MENUACTION_RADARMODE: value = FrontEndMenuManager.m_PrefsRadarMode; break;
+	case MENUACTION_HUD: value = FrontEndMenuManager.m_PrefsShowHud; break;
+	case MENUACTION_MUSICVOLUME: value = FrontEndMenuManager.m_PrefsMusicVolume; break;
+	case MENUACTION_SFXVOLUME: value = FrontEndMenuManager.m_PrefsSfxVolume; break;
+	case MENUACTION_MP3VOLUMEBOOST: value = FrontEndMenuManager.m_PrefsMP3BoostVolume; break;
+	case MENUACTION_AUDIOHW: value = DMAudio.GetCurrent3DProviderIndex(); break;
+	case MENUACTION_SPEAKERCONF: value = FrontEndMenuManager.m_PrefsSpeakers; break;
+	case MENUACTION_DYNAMICACOUSTIC: value = FrontEndMenuManager.m_PrefsDMA; break;
+	case MENUACTION_RADIO: value = FrontEndMenuManager.m_PrefsRadioStation; break;
+	case MENUACTION_CTRLMETHOD: value = FrontEndMenuManager.m_ControlMethod; break;
+	case MENUACTION_CFO_SLIDER: value = *(float*)entry.m_CFO->value; break;
+	case MENUACTION_CFO_SELECT: value = *(int8*)entry.m_CFO->value; break;
+	default:
+		return false;
+	}
+	return true;
+}
+
+static void
+SetValue(CMenuScreenCustom::CMenuEntry &entry, float value)
+{
+	float oldValue;
+	if (!GetValue(entry, oldValue) || oldValue == value)
+		return;
+
+	switch (entry.m_Action) {
+	case MENUACTION_BRIGHTNESS:
+		FrontEndMenuManager.m_PrefsBrightness = value;
+		break;
+	case MENUACTION_DRAWDIST:
+		FrontEndMenuManager.m_PrefsLOD = value;
+		CRenderer::ms_lodDistScale = value;
+		break;
+	case MENUACTION_FRAMESYNC:
+		FrontEndMenuManager.m_PrefsVsync = FrontEndMenuManager.m_PrefsVsyncDisp = value;
+		break;
+	case MENUACTION_FRAMELIMIT:
+		FrontEndMenuManager.m_PrefsFrameLimiter = value;
+		break;
+	case MENUACTION_TRAILS:
+		CMBlur::BlurOn = value != 0.0f;
+		break;
+	case MENUACTION_SUBTITLES:
+		FrontEndMenuManager.m_PrefsShowSubtitles = value;
+		break;
+	case MENUACTION_WIDESCREEN:
+		FrontEndMenuManager.m_PrefsUseWideScreen = value;
+		break;
+	case MENUACTION_LEGENDS:
+		FrontEndMenuManager.m_PrefsShowLegends = value;
+		break;
+	case MENUACTION_RADARMODE:
+		FrontEndMenuManager.m_PrefsRadarMode = value;
+		break;
+	case MENUACTION_HUD:
+		FrontEndMenuManager.m_PrefsShowHud = value != 0.0f;
+		break;
+	case MENUACTION_MUSICVOLUME:
+		FrontEndMenuManager.m_PrefsMusicVolume = value;
+		DMAudio.SetMusicMasterVolume(FrontEndMenuManager.m_PrefsMusicVolume);
+		break;
+	case MENUACTION_SFXVOLUME:
+		FrontEndMenuManager.m_PrefsSfxVolume = value;
+		DMAudio.SetEffectsMasterVolume(FrontEndMenuManager.m_PrefsSfxVolume);
+		break;
+	case MENUACTION_MP3VOLUMEBOOST:
+		FrontEndMenuManager.m_PrefsMP3BoostVolume = value;
+		DMAudio.SetMP3BoostVolume(FrontEndMenuManager.m_PrefsMP3BoostVolume);
+		break;
+	case MENUACTION_AUDIOHW:
+		FrontEndMenuManager.m_nPrefsAudio3DProviderIndex = DMAudio.SetCurrent3DProvider((int8)value);
+		break;
+	case MENUACTION_SPEAKERCONF:
+		FrontEndMenuManager.m_PrefsSpeakers = value;
+		DMAudio.SetSpeakerConfig(FrontEndMenuManager.m_PrefsSpeakers);
+		break;
+	case MENUACTION_DYNAMICACOUSTIC:
+		FrontEndMenuManager.m_PrefsDMA = value;
+		DMAudio.SetDynamicAcousticModelingStatus(FrontEndMenuManager.m_PrefsDMA);
+		break;
+	case MENUACTION_RADIO:
+		FrontEndMenuManager.m_PrefsRadioStation = value;
+		DMAudio.SetRadioInCar(FrontEndMenuManager.m_PrefsRadioStation);
+		DMAudio.PlayFrontEndTrack(FrontEndMenuManager.m_PrefsRadioStation, TRUE);
+		break;
+	case MENUACTION_CTRLMETHOD:
+		FrontEndMenuManager.m_ControlMethod = value;
+		CCamera::m_bUseMouse3rdPerson = !FrontEndMenuManager.m_ControlMethod;
+		break;
+	case MENUACTION_CFO_SLIDER:
+		*(float*)entry.m_CFO->value = value;
+		if (entry.m_CFOSlider->changeFunc)
+			entry.m_CFOSlider->changeFunc(oldValue, value);
+		break;
+	case MENUACTION_CFO_SELECT:
+		*(int8*)entry.m_CFO->value = entry.m_CFOSelect->lastSavedValue = entry.m_CFOSelect->displayedValue = value;
+		if (entry.m_CFOSelect->changeFunc)
+			entry.m_CFOSelect->changeFunc(oldValue, value);
+		break;
+	}
+}
+
+// ---- Values from when the settings were opened, for Revert
+
+struct ControlsState
+{
+	CControllerConfigManager::tControllerConfigBind bindings[MAX_CONTROLLERACTIONS][MAX_CONTROLLERTYPES];
+	float mouseAccelHorzntl;
+	float mouseAccelVertical;
+	bool invertMouse;
+	bool disableMouseSteering;
+	bool useMouse3rdPerson;
+	bool headBob;
+	bool invertPad;
+#ifdef GAMEPAD_MENU
+	int16 padMode;
+	bool useVibration;
+	int8 controllerType;
+#endif
+};
+
+static float aSavedValues[NUM_TABS][NUM_MENUROWS];
+static VideoState savedVideoState;
+static ControlsState savedControls;
+
+static void
+SaveValuesForRevert(void)
+{
+	for (int32 tab = 0; tab < NUM_TABS; tab++) {
+		for (int32 i = 0; i < NUM_MENUROWS; i++)
+			GetValue(GetEntry(aTabs[tab].screen, i), aSavedValues[tab][i]);
+	}
+	savedVideoState = GetVideoState();
+
+	for (int32 i = 0; i < MAX_CONTROLLERACTIONS; i++) {
+		for (int32 j = 0; j < MAX_CONTROLLERTYPES; j++)
+			savedControls.bindings[i][j] = ControlsManager.m_aSettings[i][j];
+	}
+	savedControls.mouseAccelHorzntl = TheCamera.m_fMouseAccelHorzntl;
+	savedControls.mouseAccelVertical = TheCamera.m_fMouseAccelVertical;
+	savedControls.invertMouse = MousePointerStateHelper.bInvertVertically;
+	savedControls.disableMouseSteering = CVehicle::m_bDisableMouseSteering;
+	savedControls.useMouse3rdPerson = CCamera::m_bUseMouse3rdPerson;
+	savedControls.headBob = TheCamera.m_bHeadBob;
+	savedControls.invertPad = CPad::bInvertLook4Pad;
+#ifdef GAMEPAD_MENU
+	savedControls.padMode = CPad::GetPad(0)->Mode;
+	savedControls.useVibration = FrontEndMenuManager.m_PrefsUseVibration;
+	savedControls.controllerType = FrontEndMenuManager.m_PrefsControllerType;
+#endif
+}
+
+static void
+RevertControls(void)
+{
+	for (int32 i = 0; i < MAX_CONTROLLERACTIONS; i++) {
+		for (int32 j = 0; j < MAX_CONTROLLERTYPES; j++)
+			ControlsManager.m_aSettings[i][j] = savedControls.bindings[i][j];
+	}
+	TheCamera.m_fMouseAccelHorzntl = savedControls.mouseAccelHorzntl;
+	TheCamera.m_fMouseAccelVertical = savedControls.mouseAccelVertical;
+	MousePointerStateHelper.bInvertVertically = savedControls.invertMouse;
+	CVehicle::m_bDisableMouseSteering = savedControls.disableMouseSteering;
+	CCamera::m_bUseMouse3rdPerson = savedControls.useMouse3rdPerson;
+	TheCamera.m_bHeadBob = savedControls.headBob;
+	CPad::bInvertLook4Pad = savedControls.invertPad;
+#ifdef GAMEPAD_MENU
+	CPad::GetPad(0)->Mode = savedControls.padMode;
+	FrontEndMenuManager.m_PrefsUseVibration = savedControls.useVibration;
+	if (FrontEndMenuManager.m_PrefsControllerType != savedControls.controllerType) {
+		FrontEndMenuManager.m_PrefsControllerType = savedControls.controllerType;
+		FrontEndMenuManager.LoadController(savedControls.controllerType);
+	}
+#endif
+#ifdef LOAD_INI_SETTINGS
+	SaveINIControllerSettings();
+#endif
+}
+
+// ---- Defaults. Same values as a fresh install.
+
+static bool
+GetDefault(const CMenuScreenCustom::CMenuEntry &entry, float &value)
+{
+	switch (entry.m_Action) {
+	case MENUACTION_BRIGHTNESS: value = 256.0f; return true;
+	case MENUACTION_DRAWDIST: value = 1.2f; return true;
+	case MENUACTION_FRAMESYNC: value = 1.0f; return true;
+	case MENUACTION_FRAMELIMIT: value = 1.0f; return true;
+	case MENUACTION_TRAILS: value = 0.0f; return true;
+	case MENUACTION_SUBTITLES: value = 0.0f; return true;
+#ifdef ASPECT_RATIO_SCALE
+	case MENUACTION_WIDESCREEN: value = AR_AUTO; return true;
+#else
+	case MENUACTION_WIDESCREEN: value = 0.0f; return true;
+#endif
+	case MENUACTION_LEGENDS: value = 1.0f; return true;
+	case MENUACTION_RADARMODE: value = 0.0f; return true;
+	case MENUACTION_HUD: value = 1.0f; return true;
+	case MENUACTION_CFO_SELECT:
+		break;
+	default:
+		return false;
+	}
+
+	if (IsVideoEntry(entry))
+		return false;
+
+	value = 0.0f; // all of the other ones are off/low by default
+#ifdef CUTSCENE_BORDERS_SWITCH
+	if (entry.m_CFO->value == &CMenuManager::m_PrefsCutsceneBorders)
+		value = 1.0f;
+#endif
+#ifdef PS2_ALPHA_TEST
+	if (entry.m_CFO->value == &gPS2alphaTest)
+		value = 1.0f;
+#endif
+#ifdef EXTENDED_COLOURFILTER
+	if (entry.m_CFO->value == &CPostFX::EffectSwitch)
+		value = CPostFX::POSTFX_NORMAL;
+#endif
+	return true;
+}
+
+// ---- Class functions
+
+bool
+CSettingsMenu::IsTab(int32 screen)
+{
+	return GetTabIndex(screen) != -1;
+}
+
+bool
+CSettingsMenu::IsFooterOption(int32 screen, int32 option)
+{
+	int32 numOptions = GetNumberOfMenuOptions(screen);
+	return IsTab(screen) && option >= numOptions - NUM_FOOTER_OPTIONS && option < numOptions;
+}
+
+bool
+CSettingsMenu::IsStagedOption(int32 screen, int32 option)
+{
+	if (!IsTab(screen))
+		return false;
+
+	CMenuScreenCustom::CMenuEntry &entry = GetEntry(screen, option);
+	return IsVideoEntry(entry) || entry.m_Action == MENUACTION_AUDIOHW ||
+		entry.m_Action == MENUACTION_CFO_SELECT && entry.m_CFOSelect->onlyApplyOnEnter;
+}
+
+bool
+CSettingsMenu::HasPendingChanges(void)
+{
+	if (!IsTab(FrontEndMenuManager.m_nCurrScreen))
+		return false;
+
+	for (int32 i = 0; i < NUM_MENUROWS; i++) {
+		if (IsPending(GetEntry(FrontEndMenuManager.m_nCurrScreen, i)))
+			return true;
+	}
+	return false;
+}
+
+wchar*
+CSettingsMenu::GetText(const char *key)
+{
+	for (int32 i = 0; i < (int32)ARRAY_SIZE(aTexts); i++) {
+		if (strcmp(aTexts[i].key, key) == 0) {
+			if (aTexts[i].converted[0] == '\0')
+				AsciiToUnicode(aTexts[i].text, aTexts[i].converted);
+			return aTexts[i].converted;
+		}
+	}
+	return TheText.Get(key);
+}
+
+void
+CSettingsMenu::ScreenChanged(int32 oldScreen, int32 newScreen)
+{
+	if (IsTab(newScreen) && !IsTab(oldScreen) && !IsSubPage(oldScreen))
+		SaveValuesForRevert();
+}
+
+bool
+CSettingsMenu::DiscardPendingChanges(void)
+{
+	if (!IsTab(FrontEndMenuManager.m_nCurrScreen))
+		return false;
+
+	bool discarded = false;
+	for (int32 i = 0; i < NUM_MENUROWS; i++) {
+		CMenuScreenCustom::CMenuEntry &entry = GetEntry(FrontEndMenuManager.m_nCurrScreen, i);
+		if (!IsPending(entry))
+			continue;
+
+		discarded = true;
+		if (entry.m_Action == MENUACTION_SCREENRES)
+			FrontEndMenuManager.m_nDisplayVideoMode = FrontEndMenuManager.m_nPrefsVideoMode;
+		else if (entry.m_Action == MENUACTION_AUDIOHW)
+			FrontEndMenuManager.m_nPrefsAudio3DProviderIndex = DMAudio.GetCurrent3DProviderIndex();
+#ifdef MULTISAMPLING
+		else if (IsMultiSamplingEntry(entry))
+			FrontEndMenuManager.m_nDisplayMSAALevel = FrontEndMenuManager.m_nPrefsMSAALevel;
+#endif
+		else
+			entry.m_CFOSelect->displayedValue = entry.m_CFOSelect->lastSavedValue = *(int8*)entry.m_CFO->value;
+	}
+	return discarded;
+}
+
+static void
+ChangeVideoStateAndAsk(const VideoState &state, bool &confirming)
+{
+	oldVideoState = GetVideoState();
+	SetVideoState(state);
+	confirming = true;
+	confirmTimerStarted = false;
+	keepSelected = false;
+}
+
+void
+CSettingsMenu::Apply(void)
+{
+	if (!HasPendingChanges())
+		return;
+
+	VideoState videoState = GetVideoState();
+	bool settingRefused = false;
+
+	for (int32 i = 0; i < NUM_MENUROWS; i++) {
+		CMenuScreenCustom::CMenuEntry &entry = GetEntry(FrontEndMenuManager.m_nCurrScreen, i);
+		if (!IsPending(entry))
+			continue;
+
+		if (entry.m_Action == MENUACTION_SCREENRES)
+			videoState.mode = FrontEndMenuManager.m_nDisplayVideoMode;
+#ifdef MULTISAMPLING
+		else if (IsMultiSamplingEntry(entry))
+			videoState.msaaLevel = FrontEndMenuManager.m_nDisplayMSAALevel;
+#endif
+		else if (IsWindowedEntry(entry))
+			videoState.windowed = entry.m_CFOSelect->displayedValue;
+		else if (entry.m_Action == MENUACTION_AUDIOHW) {
+			int8 provider = FrontEndMenuManager.m_nPrefsAudio3DProviderIndex;
+			if (provider == -1)
+				provider = DMAudio.AutoDetect3DProviders();
+
+			FrontEndMenuManager.m_nPrefsAudio3DProviderIndex = DMAudio.SetCurrent3DProvider(provider);
+			if (FrontEndMenuManager.m_nPrefsAudio3DProviderIndex != provider)
+				settingRefused = true;
+		} else
+			SetValue(entry, entry.m_CFOSelect->displayedValue);
+	}
+	FrontEndMenuManager.ResetHelperText();
+	if (settingRefused)
+		FrontEndMenuManager.SetHelperText(5);
+	FrontEndMenuManager.SaveSettings();
+
+	if (videoState != GetVideoState() && FrontEndMenuManager.m_bGameNotLoaded)
+		ChangeVideoStateAndAsk(videoState, ms_bConfirmingVideo);
+}
+
+void
+CSettingsMenu::Revert(void)
+{
+	int32 tab = GetTabIndex(FrontEndMenuManager.m_nCurrScreen);
+	if (tab == -1)
+		return;
+
+	DiscardPendingChanges();
+
+	VideoState videoState = GetVideoState();
+	for (int32 i = 0; i < NUM_MENUROWS; i++) {
+		CMenuScreenCustom::CMenuEntry &entry = GetEntry(aTabs[tab].screen, i);
+		if (entry.m_Action == MENUACTION_SCREENRES)
+			videoState.mode = savedVideoState.mode;
+		else if (IsWindowedEntry(entry))
+			videoState.windowed = savedVideoState.windowed;
+		else if (IsMultiSamplingEntry(entry))
+			videoState.msaaLevel = savedVideoState.msaaLevel;
+		else
+			SetValue(entry, aSavedValues[tab][i]);
+	}
+	if (aTabs[tab].screen == MENUPAGE_CONTROLLER_PC)
+		RevertControls();
+
+	// The old mode is known to work, so there's no need to ask
+	if (videoState != GetVideoState() && FrontEndMenuManager.m_bGameNotLoaded)
+		SetVideoState(videoState);
+
+	FrontEndMenuManager.SaveSettings();
+	FrontEndMenuManager.SetHelperText(3);
+}
+
+bool
+CSettingsMenu::Reset(void)
+{
+	int32 screen = FrontEndMenuManager.m_nCurrScreen;
+	if (!IsTab(screen) || screen == MENUPAGE_CONTROLLER_PC || screen == MENUPAGE_SOUND_SETTINGS)
+		return false;
+
+	DiscardPendingChanges();
+
+	VideoState videoState = GetVideoState();
+	for (int32 i = 0; i < NUM_MENUROWS; i++) {
+		CMenuScreenCustom::CMenuEntry &entry = GetEntry(screen, i);
+		float value;
+		if (GetDefault(entry, value))
+			SetValue(entry, value);
+		else if (IsMultiSamplingEntry(entry))
+			videoState.msaaLevel = 0;
+	}
+#ifdef PED_CAR_DENSITY_SLIDERS
+	if (screen == MENUPAGE_GRAPHICS_SETTINGS) {
+		CIniFile::PedNumberMultiplier = CIniFile::CarNumberMultiplier = 0.6f;
+		CIniFile::LoadIniFile();
+	}
+#endif
+	FrontEndMenuManager.SaveSettings();
+
+	if (videoState != GetVideoState() && FrontEndMenuManager.m_bGameNotLoaded)
+		ChangeVideoStateAndAsk(videoState, ms_bConfirmingVideo);
+	return true;
+}
+
+// ---- Input
+
+// Real positions of the tabs on screen, from the last time they were drawn
+static float aTabLeft[NUM_TABS];
+static float aTabRight[NUM_TABS];
+
+static bool
+IsMouseIn(float left, float right, float top, float bottom)
+{
+	return FrontEndMenuManager.CheckHover(left, right, top, bottom);
+}
+
+bool
+CSettingsMenu::IsMouseOverOption(int32 option)
+{
+	int32 screen = FrontEndMenuManager.m_nCurrScreen;
+	if (!IsFooterOption(screen, option))
+		return true; // others take the whole row
+
+	float x = GetEntry(screen, option).m_X;
+	float halfWidth = option == GetNumberOfMenuOptions(screen) - 2 ? 95.0f : 52.0f; // reset has the longest text
+	return FrontEndMenuManager.m_nMousePosX > MENU_X_LEFT_ALIGNED(x - halfWidth) && FrontEndMenuManager.m_nMousePosX < MENU_X_LEFT_ALIGNED(x + halfWidth);
+}
+
+static void
+SwitchToTab(int32 tab)
+{
+	DMAudio.PlayFrontEndSound(SOUND_FRONTEND_HIGHLIGHT_OPTION, 0);
+	FrontEndMenuManager.SwitchToNewScreen(aTabs[tab].screen);
+	if (aTabs[tab].screen == MENUPAGE_SOUND_SETTINGS)
+		DMAudio.PlayFrontEndTrack(FrontEndMenuManager.m_PrefsRadioStation, TRUE);
+}
+
+// Returns true if input was used to change the tab
+bool
+CSettingsMenu::ProcessTabInput(void)
+{
+	int32 tab = GetTabIndex(FrontEndMenuManager.m_nCurrScreen);
+	if (tab == -1 || !FrontEndMenuManager.m_AllowNavigation)
+		return false;
+
+	CPad *pad = CPad::GetPad(0);
+	int32 direction = 0;
+	if (pad->GetRightShoulder1JustDown() || pad->GetPageDownJustDown() || pad->GetTabJustDown() && !pad->GetShift())
+		direction = 1;
+	else if (pad->GetLeftShoulder1JustDown() || pad->GetPageUpJustDown() || pad->GetTabJustDown())
+		direction = -1;
+
+	if (direction != 0) {
+		FrontEndMenuManager.m_bShowMouse = false;
+		int32 newTab = tab;
+		do
+			newTab = (newTab + direction + NUM_TABS) % NUM_TABS;
+		while (!IsTabAvailable(newTab));
+
+		SwitchToTab(newTab);
+		return true;
+	}
+
+	if (FrontEndMenuManager.m_bShowMouse && pad->GetLeftMouseJustUp()) {
+		for (int32 i = 0; i < NUM_TABS; i++) {
+			if (IsMouseIn(aTabLeft[i], aTabRight[i], MENU_Y(TABS_Y - 3.0f), MENU_Y(TABS_Y + TABS_HEIGHT + 2.0f))) {
+				if (i != tab && IsTabAvailable(i))
+					SwitchToTab(i);
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Returns true if there is nothing left to do for the usual input code
+bool
+CSettingsMenu::ProcessInput(bool &goDown, bool &goUp, bool &optionSelected, int8 &changeValueBy)
+{
+	int32 screen = FrontEndMenuManager.m_nCurrScreen;
+	int32 option = FrontEndMenuManager.m_nCurrOption;
+
+	if (optionSelected && IsStagedOption(screen, option)) {
+		if (FrontEndMenuManager.m_nMenuFadeAlpha == 255) {
+			DMAudio.PlayFrontEndSound(SOUND_FRONTEND_ENTER_OR_ADJUST, 0);
+			Apply();
+		}
+		return true;
+	}
+
+	if (!IsFooterOption(screen, option))
+		return false;
+
+	// Buttons at the bottom are side by side
+	int32 lastOption = GetNumberOfMenuOptions(screen) - 1;
+	int32 firstButton = lastOption - NUM_FOOTER_OPTIONS + 1;
+	int32 newOption = option;
+	if (goDown)
+		newOption = 0;
+	else if (goUp)
+		newOption = firstButton - 1;
+	else if (changeValueBy > 0)
+		newOption = option == lastOption ? firstButton : option + 1;
+	else if (changeValueBy < 0)
+		newOption = option == firstButton ? lastOption : option - 1;
+
+	goDown = goUp = false;
+	changeValueBy = 0;
+	if (newOption != option) {
+		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_HIGHLIGHT_OPTION, 0);
+		FrontEndMenuManager.m_nCurrOption = newOption;
+		FrontEndMenuManager.m_nOptionHighlightTransitionBlend = 0;
+		return true;
+	}
+	return false;
+}
+
+void
+CSettingsMenu::ProcessVideoConfirm(void)
+{
+	CPad *pad = CPad::GetPad(0);
+	bool mouseMoved = FrontEndMenuManager.m_nMousePosX != FrontEndMenuManager.m_nMouseTempPosX || FrontEndMenuManager.m_nMousePosY != FrontEndMenuManager.m_nMouseTempPosY;
+
+	FrontEndMenuManager.m_nMousePosX = Clamp(FrontEndMenuManager.m_nMouseTempPosX, 0, SCREEN_WIDTH);
+	FrontEndMenuManager.m_nMousePosY = Clamp(FrontEndMenuManager.m_nMouseTempPosY, 0, SCREEN_HEIGHT);
+	FrontEndMenuManager.m_nMouseOldPosX = FrontEndMenuManager.m_nMousePosX;
+	FrontEndMenuManager.m_nMouseOldPosY = FrontEndMenuManager.m_nMousePosY;
+
+	// Changing the mode can take seconds, so count from the first frame after it. Also ignore the press that applied it.
+	if (!confirmTimerStarted) {
+		confirmTimerStarted = true;
+		confirmStartTime = CTimer::GetTimeInMillisecondsPauseMode();
+		return;
+	}
+
+	bool done = false;
+	bool keep = false;
+	bool overKeep = IsMouseIn(MENU_X_LEFT_ALIGNED(CONFIRM_KEEP_X - CONFIRM_BUTTON_HALF_WIDTH), MENU_X_LEFT_ALIGNED(CONFIRM_KEEP_X + CONFIRM_BUTTON_HALF_WIDTH), MENU_Y(CONFIRM_BUTTON_Y - 5.0f), MENU_Y(CONFIRM_BUTTON_Y + 25.0f));
+	bool overRevert = IsMouseIn(MENU_X_LEFT_ALIGNED(CONFIRM_REVERT_X - CONFIRM_BUTTON_HALF_WIDTH), MENU_X_LEFT_ALIGNED(CONFIRM_REVERT_X + CONFIRM_BUTTON_HALF_WIDTH), MENU_Y(CONFIRM_BUTTON_Y - 5.0f), MENU_Y(CONFIRM_BUTTON_Y + 25.0f));
+
+	if (mouseMoved) {
+		FrontEndMenuManager.m_bShowMouse = true;
+		if (overKeep || overRevert)
+			keepSelected = overKeep;
+	}
+
+	if (pad->GetLeftJustDown() || pad->GetRightJustDown() || pad->GetDPadLeftJustDown() || pad->GetDPadRightJustDown()
+		|| pad->GetAnaloguePadLeft() || pad->GetAnaloguePadRight()) {
+		FrontEndMenuManager.m_bShowMouse = false;
+		keepSelected = !keepSelected;
+		DMAudio.PlayFrontEndSound(SOUND_FRONTEND_HIGHLIGHT_OPTION, 0);
+	}
+
+	if (pad->GetEscapeJustDown() ||
+#ifdef TRIANGLE_BACK_BUTTON
+		pad->GetTriangleJustDown()
+#elif defined(CIRCLE_BACK_BUTTON)
+		pad->GetCircleJustDown()
+#else
+		pad->GetSquareJustDown()
+#endif
+		) {
+		done = true;
+	} else if (pad->GetEnterJustDown() || pad->GetCrossJustDown()) {
+		done = true;
+		keep = keepSelected;
+	} else if (FrontEndMenuManager.m_bShowMouse && pad->GetLeftMouseJustUp() && (overKeep || overRevert)) {
+		done = true;
+		keep = overKeep;
+	} else if (CTimer::GetTimeInMillisecondsPauseMode() - confirmStartTime >= CONFIRM_TIME_IN_MS)
+		done = true;
+
+	if (!done)
+		return;
+
+	ms_bConfirmingVideo = false;
+	DMAudio.PlayFrontEndSound(keep ? SOUND_FRONTEND_ENTER_OR_ADJUST : SOUND_FRONTEND_BACK, 0);
+	if (!keep)
+		SetVideoState(oldVideoState);
+
+	FrontEndMenuManager.SaveSettings();
+	if (keep)
+		FrontEndMenuManager.ResetHelperText();
+	else
+		FrontEndMenuManager.SetHelperText(3);
+}
+
+// ---- Drawing
+
+static void
+SetFont(int16 style, float xScale, float yScale, const CRGBA &color, int32 alpha, bool shadow)
+{
+	CFont::SetBackgroundOff();
+	CFont::SetPropOn();
+	CFont::SetCentreOff();
+	CFont::SetRightJustifyOff();
+	CFont::SetJustifyOff();
+	CFont::SetWrapx(SCREEN_WIDTH);
+	CFont::SetRightJustifyWrap(0.0f);
+	CFont::SetCentreSize(SCREEN_WIDTH);
+	CFont::SetFontStyle(FONT_LOCALE(style));
+	CFont::SetScale(MENU_X(xScale), MENU_Y(yScale));
+	CFont::SetDropShadowPosition(shadow ? 2 : 0);
+	CFont::SetDropColor(CRGBA(0, 0, 0, alpha));
+	CFont::SetColor(CRGBA(color.r, color.g, color.b, alpha));
+}
+
+static void
+PrintAscii(float x, float y, const char *text)
+{
+	static wchar unicodeText[256];
+	AsciiToUnicode(text, unicodeText);
+	CFont::PrintString(x, y, unicodeText);
+}
+
+void
+CSettingsMenu::DrawTabs(int32 alpha)
+{
+	int32 current = GetTabIndex(FrontEndMenuManager.m_nCurrScreen);
+	float width[NUM_TABS];
+	float totalWidth = 0.0f;
+
+	SetFont(FONT_HEADING, TABS_X_SCALE, TABS_Y_SCALE, TEXT_COLOR, alpha, true);
+	for (int32 i = 0; i < NUM_TABS; i++) {
+		width[i] = CFont::GetStringWidth(GetText(aTabs[i].name), true);
+		totalWidth += width[i];
+	}
+
+	// Languages with long names get smaller letters instead of overlapping ones
+	float available = MENU_X(TABS_RIGHT - TABS_LEFT);
+	float minGap = MENU_X(10.0f);
+	float scale = 1.0f;
+	if (totalWidth + minGap * (NUM_TABS - 1) > available)
+		scale = (available - minGap * (NUM_TABS - 1)) / totalWidth;
+
+	float gap = (available - totalWidth * scale) / (NUM_TABS - 1);
+	float x = MENU_X_LEFT_ALIGNED(TABS_LEFT);
+	for (int32 i = 0; i < NUM_TABS; i++) {
+		float right = x + width[i] * scale;
+		float margin = Min(gap / 2.0f, MENU_X(8.0f));
+		aTabLeft[i] = x - margin;
+		aTabRight[i] = right + margin;
+
+		if (i == current)
+			CSprite2d::Draw2DPolygon(aTabLeft[i], MENU_Y(TABS_Y - 1.0f), aTabRight[i], MENU_Y(TABS_Y - 4.0f),
+				aTabLeft[i] + MENU_X(2.0f), MENU_Y(TABS_Y + TABS_HEIGHT + 3.0f), aTabRight[i] - MENU_X(2.0f), MENU_Y(TABS_Y + TABS_HEIGHT + 1.0f),
+				CRGBA(HIGHLIGHT_COLOR.r, HIGHLIGHT_COLOR.g, HIGHLIGHT_COLOR.b, alpha));
+
+		SetFont(FONT_HEADING, TABS_X_SCALE * scale, TABS_Y_SCALE, IsTabAvailable(i) ? TEXT_COLOR : DARK_COLOR, alpha, true);
+		CFont::PrintString(x, MENU_Y(TABS_Y), GetText(aTabs[i].name));
+		x = right + gap;
+	}
+
+	SetFont(FONT_STANDARD, SMALLESTTEXT_X_SCALE, SMALLESTTEXT_Y_SCALE, CRGBA(255, 255, 255, 255), alpha, false);
+	PrintAscii(SCREEN_STRETCH_X(HELPER_TEXT_RIGHT_MARGIN), SCREEN_SCALE_FROM_BOTTOM(HELPER_TEXT_BOTTOM_MARGIN), "PAGE UP, PAGE DOWN OR L1, R1 TO CHANGE TAB");
+}
+
+void
+CSettingsMenu::DrawDescription(void)
+{
+	int32 screen = FrontEndMenuManager.m_nCurrScreen;
+	if (!IsTab(screen) && screen != MENUPAGE_MOUSE_CONTROLS)
+		return;
+
+	CMenuScreenCustom::CMenuEntry &entry = GetEntry(screen, FrontEndMenuManager.m_nCurrOption);
+	const SettingsDescription *description = nil;
+	for (int32 i = 0; i < (int32)ARRAY_SIZE(aDescriptions); i++) {
+		if (strcmp(aDescriptions[i].key, entry.m_EntryName) == 0) {
+			description = &aDescriptions[i];
+			break;
+		}
+	}
+	if (description == nil)
+		return;
+
+	int32 alpha = FrontEndMenuManager.FadeIn(255);
+	SetFont(FONT_STANDARD, SMALLTEXT_X_SCALE, SMALLTEXT_Y_SCALE, CRGBA(255, 255, 255, 255), alpha, true);
+	PrintAscii(MENU_X_LEFT_ALIGNED(DESCRIPTION_X), MENU_Y(DESCRIPTION_Y), description->text);
+
+	if (description->type == SETTING_NOTAG)
+		return;
+
+	const char *tag;
+	if (description->type == SETTING_APPLY_MAINMENU && !FrontEndMenuManager.m_bGameNotLoaded)
+		tag = "Main menu only";
+	else if (IsPending(entry))
+		tag = "Changed: choose Apply to use it";
+	else if (description->type == SETTING_LIVE)
+		tag = "Works right away";
+	else
+		tag = "Needs Apply";
+
+	char line[128];
+	sprintf(line, "%s     GPU: %s   CPU: %s   VRAM: %s", tag, aCostNames[description->gpu], aCostNames[description->cpu], aCostNames[description->vram]);
+	SetFont(FONT_STANDARD, SMALLESTTEXT_X_SCALE * 1.1f, SMALLESTTEXT_Y_SCALE * 1.1f, COST_COLOR, alpha, true);
+	PrintAscii(MENU_X_LEFT_ALIGNED(DESCRIPTION_X), MENU_Y(DESCRIPTION_COST_Y), line);
+}
+
+void
+CSettingsMenu::DrawVideoConfirm(void)
+{
+	if (!ms_bConfirmingVideo)
+		return;
+
+	uint32 passed = confirmTimerStarted ? CTimer::GetTimeInMillisecondsPauseMode() - confirmStartTime : 0;
+	int32 secondsLeft = passed >= CONFIRM_TIME_IN_MS ? 0 : (CONFIRM_TIME_IN_MS - passed + 999) / 1000;
+
+	CSprite2d::DrawRect(CRect(0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT), CRGBA(0, 0, 0, 150));
+	CSprite2d::DrawRect(CRect(MENU_X_LEFT_ALIGNED(CONFIRM_LEFT), MENU_Y(CONFIRM_TOP), MENU_X_LEFT_ALIGNED(CONFIRM_RIGHT), MENU_Y(CONFIRM_BOTTOM)), CRGBA(50, 50, 50, 240));
+
+	float selectedX = keepSelected ? CONFIRM_KEEP_X : CONFIRM_REVERT_X;
+	CSprite2d::Draw2DPolygon(MENU_X_LEFT_ALIGNED(selectedX - CONFIRM_BUTTON_HALF_WIDTH), MENU_Y(CONFIRM_BUTTON_Y - 2.0f),
+		MENU_X_LEFT_ALIGNED(selectedX + CONFIRM_BUTTON_HALF_WIDTH), MENU_Y(CONFIRM_BUTTON_Y - 5.0f),
+		MENU_X_LEFT_ALIGNED(selectedX - CONFIRM_BUTTON_HALF_WIDTH + 4.0f), MENU_Y(CONFIRM_BUTTON_Y + 25.0f),
+		MENU_X_LEFT_ALIGNED(selectedX + CONFIRM_BUTTON_HALF_WIDTH - 4.0f), MENU_Y(CONFIRM_BUTTON_Y + 22.0f), HIGHLIGHT_COLOR);
+
+	char line[64];
+	SetFont(FONT_STANDARD, SMALLTEXT_X_SCALE, SMALLTEXT_Y_SCALE, TEXT_COLOR, 255, true);
+	CFont::SetCentreOn();
+	PrintAscii(MENU_X_LEFT_ALIGNED(320.0f), MENU_Y(CONFIRM_TOP + 18.0f), "Do you want to keep these display settings?");
+	sprintf(line, "The old ones come back in %d seconds.", secondsLeft);
+	PrintAscii(MENU_X_LEFT_ALIGNED(320.0f), MENU_Y(CONFIRM_TOP + 42.0f), line);
+
+	SetFont(FONT_HEADING, BIGTEXT_X_SCALE, BIGTEXT_Y_SCALE, TEXT_COLOR, 255, true);
+	CFont::SetCentreOn();
+	CFont::PrintString(MENU_X_LEFT_ALIGNED(CONFIRM_KEEP_X), MENU_Y(CONFIRM_BUTTON_Y), GetText("FEV_KEP"));
+	CFont::PrintString(MENU_X_LEFT_ALIGNED(CONFIRM_REVERT_X), MENU_Y(CONFIRM_BUTTON_Y), GetText("FET_RVT"));
+	CFont::DrawFonts();
+}
+
+#endif

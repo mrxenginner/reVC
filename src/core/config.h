@@ -383,6 +383,9 @@ enum Config {
 
 #	ifdef CUSTOM_FRONTEND_OPTIONS
 #		define GRAPHICS_MENU_OPTIONS // otherwise Display settings will be scrollable
+#		if defined(IMPROVED_VIDEOMODE) && !defined(GTA_HANDHELD)
+#			define TABBED_SETTINGS_MENU // one settings screen with tabs, descriptions and Apply/Revert/Reset. needs GRAPHICS_MENU_OPTIONS
+#		endif
 #		define NO_ISLAND_LOADING  // disable loadscreen between islands via loading all island data at once, consumes more memory and CPU
 #		define CUTSCENE_BORDERS_SWITCH
 #		define MULTISAMPLING		// adds MSAA option

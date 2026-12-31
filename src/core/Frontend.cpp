@@ -35,6 +35,7 @@
 #include "FileLoader.h"
 #include "User.h"
 #include "sampman.h"
+#include "settingsmenu.h"
 
 // Similar story to Hud.cpp:
 // Game has colors inlined in code.
@@ -60,10 +61,20 @@ const CRGBA SCROLLBAR_COLOR = LABEL_COLOR;
 #define SCROLLBAR_MAX_HEIGHT 263.0f // not in end result
 #define SCROLLABLE_PAGES
 
+#ifdef TABBED_SETTINGS_MENU
+#define GetMenuText(key) CSettingsMenu::GetText(key)
+#else
+#define GetMenuText(key) TheText.Get(key)
+#endif
+
 #define hasNativeList(screen) (screen == MENUPAGE_SKIN_SELECT || screen == MENUPAGE_KEYBOARD_CONTROLS)
 
 #ifdef SCROLLABLE_PAGES
+#ifdef TABBED_SETTINGS_MENU
+#define MAX_VISIBLE_OPTION (CSettingsMenu::IsTab(m_nCurrScreen) ? NUM_MENUROWS : 12) // tabs are laid out to fit without scrolling
+#else
 #define MAX_VISIBLE_OPTION 12
+#endif
 #define MAX_VISIBLE_OPTION_ON_SCREEN (hasNativeList(m_nCurrScreen) ? MAX_VISIBLE_LIST_ROW : MAX_VISIBLE_OPTION)
 #define SCREEN_HAS_AUTO_SCROLLBAR (m_nTotalListRow > MAX_VISIBLE_OPTION && !hasNativeList(m_nCurrScreen))
 
@@ -314,6 +325,10 @@ bool ScreenHasOption(int screen, const char* gxtKey)
 inline void
 CMenuManager::ThingsToDoBeforeLeavingPage()
 {
+#ifdef TABBED_SETTINGS_MENU
+	if (CSettingsMenu::DiscardPendingChanges())
+		SetHelperText(3);
+#endif
 	if ((m_nCurrScreen == MENUPAGE_SKIN_SELECT) && strcmp(m_aSkinName, m_PrefsSkinFile) != 0) {
 		CWorld::Players[0].SetPlayerSkin(m_PrefsSkinFile);
 
@@ -453,6 +468,9 @@ CMenuManager::SwitchToNewScreen(int8 screen)
 		m_nCurrScreen = screen;
 	}
 	SETUP_SCROLLING(m_nCurrScreen)
+#ifdef TABBED_SETTINGS_MENU
+	CSettingsMenu::ScreenChanged(m_nPrevScreen, m_nCurrScreen);
+#endif
 	
 	if (hasNativeList(m_nPrevScreen))
 		m_nTotalListRow = 0;
@@ -974,10 +992,10 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 
 		SET_FONT_FOR_MENU_HEADER
 		CFont::SetColor(CRGBA(30, 30, 30, FadeIn(255)));
-		CFont::PrintString(SCREEN_STRETCH_FROM_RIGHT(MENUHEADER_POS_X) - MENU_X(7.f), SCREEN_SCALE_Y(MENUHEADER_POS_Y + 7.f), TheText.Get(aScreens[m_nCurrScreen].m_ScreenName));
+		CFont::PrintString(SCREEN_STRETCH_FROM_RIGHT(MENUHEADER_POS_X) - MENU_X(7.f), SCREEN_SCALE_Y(MENUHEADER_POS_Y + 7.f), GetMenuText(aScreens[m_nCurrScreen].m_ScreenName));
 
 		CFont::SetColor(CRGBA(HEADER_COLOR.r, HEADER_COLOR.g, HEADER_COLOR.b, FadeIn(255)));
-		CFont::PrintString(SCREEN_STRETCH_FROM_RIGHT(MENUHEADER_POS_X), SCREEN_SCALE_Y(MENUHEADER_POS_Y), TheText.Get(aScreens[m_nCurrScreen].m_ScreenName));
+		CFont::PrintString(SCREEN_STRETCH_FROM_RIGHT(MENUHEADER_POS_X), SCREEN_SCALE_Y(MENUHEADER_POS_Y), GetMenuText(aScreens[m_nCurrScreen].m_ScreenName));
 	}
 
 	// Label
@@ -1112,7 +1130,7 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 						leftText = TheText.Get(gString);
 					}
 				} else {
-					leftText = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName);
+					leftText = GetMenuText(aScreens[m_nCurrScreen].m_aEntries[i].m_EntryName);
 				}
 
 				if (m_nPrefsAudio3DProviderIndex == NO_AUDIO_PROVIDER) {
@@ -1387,7 +1405,7 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 					// CFont::SetScale(MENU_X(BIGTEXT_X_SCALE), MENU_Y(BIGTEXT_Y_SCALE));
 					CFont::SetScale(BIGTEXT_X_SCALE, BIGTEXT_Y_SCALE);
 					
-					wchar *curOptionName = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_EntryName);
+					wchar *curOptionName = GetMenuText(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_EntryName);
 					float curOptionWidth = CFont::GetStringWidth(curOptionName, true);
 
 					if (CFont::Details.centre) {
@@ -1498,6 +1516,10 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 						CFont::PrintString(MENU_X_LEFT_ALIGNED(DEFAULT_SCREEN_WIDTH - RIGHT_ALIGNED_TEXT_RIGHT_MARGIN(xMargin)), MENU_Y(aScreens[m_nCurrScreen].m_aEntries[i].m_Y MINUS_SCROLL_OFFSET), rightText);
 					}
 
+#ifdef TABBED_SETTINGS_MENU
+					// Changed settings are kept until user picks Apply or leaves the tab
+					if (!CSettingsMenu::IsTab(m_nCurrScreen)) {
+#endif
 					if (m_nPrefsAudio3DProviderIndex == DMAudio.GetCurrent3DProviderIndex()) {
 						if (!strcmp(aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_EntryName, "FEA_3DH") && m_nHelperTextMsgId == 1)
 							ResetHelperText();
@@ -1538,6 +1560,9 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 							SetHelperText(3);
 						}
 					}
+#ifdef TABBED_SETTINGS_MENU
+					}
+#endif
 
 #ifdef CUSTOM_FRONTEND_OPTIONS
 #define SLIDER_Y(pos) (aScreens[m_nCurrScreen].m_aEntries[i].m_Y - 5.f)
@@ -1646,6 +1671,14 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 			break;
 #endif
 	}
+
+#ifdef TABBED_SETTINGS_MENU
+	if (activeScreen) {
+		CSettingsMenu::DrawDescription();
+		if (CSettingsMenu::IsTab(m_nCurrScreen))
+			CSettingsMenu::DrawTabs(CSettingsMenu::IsTab(m_nPrevScreen) ? 255 : FadeIn(255));
+	}
+#endif
 
 	if (m_nCurrScreen == MENUPAGE_DELETING_IN_PROGRESS) {
 		SmallMessageScreen("FEDL_WR");
@@ -2359,6 +2392,13 @@ CMenuManager::DrawBackground(bool transitionCall)
 				menuBg.bottomRight_x = 581.0f;
 				menuBg.bottomRight_y = 340.0f;
 				break;
+#ifdef TABBED_SETTINGS_MENU
+			case MENUPAGE_DISPLAY_SETTINGS:
+			case MENUPAGE_GRAPHICS_SETTINGS:
+			case MENUPAGE_CAMERA_SETTINGS:
+			case MENUPAGE_ACCESSIBILITY_SETTINGS:
+			case MENUPAGE_CONTROLLER_PC:
+#endif
 			case MENUPAGE_SOUND_SETTINGS:
 				menuBg.topLeft_x = 26.0f;
 				menuBg.topLeft_y = 59.0f;
@@ -2381,7 +2421,9 @@ CMenuManager::DrawBackground(bool transitionCall)
 				menuBg.bottomRight_y = 398.0f;
 				break;
 			case MENUPAGE_BRIEFS:
+#ifndef TABBED_SETTINGS_MENU
 			case MENUPAGE_DISPLAY_SETTINGS:
+#endif
 			case MENUPAGE_MAP:
 			case MENUPAGE_CHOOSE_LOAD_SLOT:
 			case MENUPAGE_CHOOSE_DELETE_SLOT:
@@ -2470,6 +2512,10 @@ CMenuManager::DrawBackground(bool transitionCall)
 					break;
 				default:
 					DrawStandardMenus(false);
+#ifdef TABBED_SETTINGS_MENU
+					if (CSettingsMenu::IsTab(m_nCurrScreen) && !CSettingsMenu::IsTab(actualScreen))
+						CSettingsMenu::DrawTabs(FadeIn(255));
+#endif
 					break;
 			}
 			m_nCurrScreen = actualScreen;
@@ -2516,6 +2562,10 @@ CMenuManager::DrawBackground(bool transitionCall)
 			bindingErrorShown = true;
 		}
 	}
+
+#ifdef TABBED_SETTINGS_MENU
+	CSettingsMenu::DrawVideoConfirm();
+#endif
 
 	if (m_bShowMouse) {
 		CRect mouse(0.0f, 0.0f, MENU_X(35.0f), MENU_Y(35.0f));
@@ -4280,6 +4330,18 @@ CMenuManager::UserInput(void)
 		m_bShowMouse = true;
 	}
 
+#ifdef TABBED_SETTINGS_MENU
+	if (CSettingsMenu::IsConfirmingVideo()) {
+		CSettingsMenu::ProcessVideoConfirm();
+		return;
+	}
+
+	// Set again below if mouse is still over something. Otherwise clicking to an empty place would press the last option.
+	if (CSettingsMenu::IsTab(m_nCurrScreen) &&
+		(m_nHoverOption == HOVEROPTION_RANDOM_ITEM || m_nHoverOption == HOVEROPTION_NEXT_RADIO || m_nHoverOption == HOVEROPTION_PREV_RADIO))
+		m_nHoverOption = HOVEROPTION_NOT_HOVERING;
+#endif
+
 	static int oldOption = -99;
 	oldOption = m_nCurrOption;
 #ifdef SCROLLABLE_PAGES
@@ -4297,7 +4359,11 @@ CMenuManager::UserInput(void)
 		// So they also wanted the compare X, but they abandoned the idea later on
 
 		if (m_nMousePosY > MENU_Y(aScreens[m_nCurrScreen].m_aEntries[rowToCheck].m_Y MINUS_SCROLL_OFFSET) &&
-			m_nMousePosY < MENU_Y(aScreens[m_nCurrScreen].m_aEntries[rowToCheck].m_Y MINUS_SCROLL_OFFSET PLUS_LINE_HEIGHT_ON_SCREEN)) {
+			m_nMousePosY < MENU_Y(aScreens[m_nCurrScreen].m_aEntries[rowToCheck].m_Y MINUS_SCROLL_OFFSET PLUS_LINE_HEIGHT_ON_SCREEN)
+#ifdef TABBED_SETTINGS_MENU
+			&& CSettingsMenu::IsMouseOverOption(rowToCheck)
+#endif
+			) {
 			static int oldScreen = m_nCurrScreen;
 
 			m_nOptionMouseHovering = rowToCheck;
@@ -4344,6 +4410,11 @@ CMenuManager::UserInput(void)
 	if (m_nMousePosY < 0) m_nMousePosY = 0;
 	if (m_nMousePosY > SCREEN_HEIGHT) m_nMousePosY = SCREEN_HEIGHT;
 
+#ifdef TABBED_SETTINGS_MENU
+	if (CSettingsMenu::ProcessTabInput())
+		return;
+#endif
+
 	changeValueBy = 0;
 	if (hasNativeList(m_nCurrScreen)) {
 		ProcessList(optionSelected, goBack);
@@ -4376,6 +4447,13 @@ CMenuManager::UserInput(void)
 		}
 
 		if (CPad::GetPad(0)->GetLeftMouseJustUp() && m_nCurrScreen != MENUPAGE_MAP) {
+#ifdef TABBED_SETTINGS_MENU
+			// Enter applies (or ignores) those, so let mouse button change the value
+			if (m_nHoverOption == HOVEROPTION_RANDOM_ITEM && (CSettingsMenu::IsStagedOption(m_nCurrScreen, m_nCurrOption) ||
+				CSettingsMenu::IsTab(m_nCurrScreen) && aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_Action == MENUACTION_WIDESCREEN))
+				changeValueBy = 1;
+			else
+#endif
 			if (m_nHoverOption == HOVEROPTION_RANDOM_ITEM)
 				optionSelected = true;
 			else if (m_nHoverOption == HOVEROPTION_NEXT_RADIO)
@@ -4541,8 +4619,16 @@ CMenuManager::UserInput(void)
 			DMAudio.PlayFrontEndSound(SOUND_FRONTEND_ENTER_OR_ADJUST, 0);
 		}
 	}
+#ifdef TABBED_SETTINGS_MENU
+	if (CSettingsMenu::ProcessInput(goDown, goUp, optionSelected, changeValueBy))
+		return;
+#endif
 	ProcessUserInput(goDown, goUp, optionSelected, goBack, changeValueBy);
 #ifdef CUSTOM_FRONTEND_OPTIONS
+#ifdef TABBED_SETTINGS_MENU
+	if (CSettingsMenu::IsTab(m_nCurrScreen)) // changed settings are kept until user picks Apply or leaves the tab
+		return;
+#endif
 	if (aScreens[m_nCurrScreen].m_aEntries[oldOption].m_Action < MENUACTION_NOTHING) {  // CFO check
 		CMenuScreenCustom::CMenuEntry &oldEntry = aScreens[m_nCurrScreen].m_aEntries[oldOption];
 		if (m_nCurrOption != oldOption) {
@@ -4889,7 +4975,15 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
 				m_nCurrExLayer = HOVEROPTION_LIST;
 				break;
 			case MENUACTION_RESTOREDEF:
+#ifdef TABBED_SETTINGS_MENU
+				if (CSettingsMenu::Reset()) {
+				} else
+#endif
 				if (m_nCurrScreen == MENUPAGE_SOUND_SETTINGS) {
+#ifdef TABBED_SETTINGS_MENU
+					m_PrefsDMA = true;
+					DMAudio.SetDynamicAcousticModelingStatus(m_PrefsDMA);
+#endif
 					m_nPrefsAudio3DProviderIndex = DMAudio.AutoDetect3DProviders();
 					DMAudio.SetCurrent3DProvider(m_nPrefsAudio3DProviderIndex);
 					m_PrefsSfxVolume = 49;
@@ -5219,6 +5313,9 @@ CMenuManager::ProcessOnOffMenuOptions()
 		break;
 	case MENUACTION_FRAMESYNC:
 		m_PrefsVsyncDisp = !m_PrefsVsyncDisp;
+#ifdef TABBED_SETTINGS_MENU
+		m_PrefsVsync = m_PrefsVsyncDisp; // menu always uses vsync, so this is safe to change right away
+#endif
 		SaveSettings(); // FIX: Again... This makes me very unhappy
 		break;
 	case MENUACTION_FRAMELIMIT:
