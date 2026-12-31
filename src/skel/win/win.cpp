@@ -1,7 +1,11 @@
 #if defined RW_D3D9 || defined RWLIBS || defined __MWERKS__
 
 #define _WIN32_WINDOWS 0x0500
+#ifdef __MWERKS__
 #define WINVER 0x0500
+#else
+#define WINVER 0x0501 // for Raw Input
+#endif
 
 #include <winerror.h>
 #include <windows.h>
@@ -64,6 +68,11 @@ static RwInt32		GcurSel = 0, GcurSelVM = 0;
 static RwBool startupDeactivate;
 
 static RwBool useDefault;
+
+#ifdef RAW_MOUSE_INPUT
+static void _InputProcessRawMouse(HRAWINPUT input);
+static void _InputClearRawMouse(void);
+#endif
 
 /* Class name for the MS Window's window class. */
 
@@ -1045,6 +1054,15 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 			return 0L;
 		}
 
+#ifdef RAW_MOUSE_INPUT
+		case WM_INPUT:
+		{
+			_InputProcessRawMouse((HRAWINPUT)lParam);
+
+			break; // Windows has to clean up after this one
+		}
+#endif
+
 		case WM_LBUTTONDOWN:
 		{
 			SetCapture(window);
@@ -1171,6 +1189,10 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 
 		case WM_ACTIVATEAPP:
 		{
+#ifdef RAW_MOUSE_INPUT
+			// Nobody tells us about buttons that are released while another window is active
+			_InputClearRawMouse();
+#endif
 			switch ( gGameState )
 			{
 				case GS_LOGO_MPEG:
@@ -2085,11 +2107,17 @@ WinMain(HINSTANCE instance,
 	ControlsManager.MakeControllerActionsBlank();
 	ControlsManager.InitDefaultControlConfiguration();
 	
+#ifdef RAW_MOUSE_INPUT
+	_InputInitialiseMouse(false);
+	if ( _InputInitialise() == S_OK )
+		_InputInitialiseJoys();
+#else
 	if ( _InputInitialise() == S_OK )
 	{
 		_InputInitialiseMouse(false);
 		_InputInitialiseJoys();
 	}
+#endif
 	
 	ControlsManager.InitDefaultControlConfigMouse(MousePointerStateHelper.GetMouseSetUp());
 
@@ -2658,6 +2686,87 @@ HRESULT _InputInitialise()
 	return S_OK;
 }
 
+#ifdef RAW_MOUSE_INPUT
+// Mouse comes from WM_INPUT. This is what has arrived since the game last asked for it.
+static bool rawMouseRegistered = false;
+static LONG rawMouseX, rawMouseY, rawMouseWheel;
+static bool rawMouseButtons[5];
+
+// For devices that send positions, i.e. remote desktop, virtual machines and tablets
+static bool rawMouseHasLastPos = false;
+static LONG rawMouseLastX, rawMouseLastY;
+
+HRESULT _InputInitialiseMouse(bool exclusive)
+{
+	RAWINPUTDEVICE device;
+	device.usUsagePage = 1; // generic desktop controls
+	device.usUsage = 2; // mouse
+	device.dwFlags = 0; // menu still needs the usual mouse messages
+	device.hwndTarget = PSGLOBAL(window);
+
+	if ( !RegisterRawInputDevices(&device, 1, sizeof(device)) )
+		return HRESULT_FROM_WIN32(GetLastError());
+
+	_InputClearRawMouse();
+	rawMouseRegistered = true;
+
+	return S_OK;
+}
+
+void _InputClearRawMouse(void)
+{
+	rawMouseX = rawMouseY = rawMouseWheel = 0;
+	rawMouseHasLastPos = false;
+	ZeroMemory(rawMouseButtons, sizeof(rawMouseButtons));
+}
+
+void _InputProcessRawMouse(HRAWINPUT input)
+{
+	static const USHORT downFlags[] = { RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_5_DOWN };
+	static const USHORT upFlags[] = { RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_UP, RI_MOUSE_MIDDLE_BUTTON_UP, RI_MOUSE_BUTTON_4_UP, RI_MOUSE_BUTTON_5_UP };
+
+	RAWINPUT raw;
+	UINT size = sizeof(raw);
+
+	if ( GetRawInputData(input, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == (UINT)-1 || raw.header.dwType != RIM_TYPEMOUSE )
+		return;
+
+	const RAWMOUSE &mouse = raw.data.mouse;
+
+	if ( mouse.usFlags & MOUSE_MOVE_ABSOLUTE )
+	{
+		// 0-65535 over the whole screen
+		bool wholeDesktop = (mouse.usFlags & MOUSE_VIRTUAL_DESKTOP) != 0;
+		LONG x = MulDiv(mouse.lLastX, GetSystemMetrics(wholeDesktop ? SM_CXVIRTUALSCREEN : SM_CXSCREEN), 65535);
+		LONG y = MulDiv(mouse.lLastY, GetSystemMetrics(wholeDesktop ? SM_CYVIRTUALSCREEN : SM_CYSCREEN), 65535);
+
+		if ( rawMouseHasLastPos )
+		{
+			rawMouseX += x - rawMouseLastX;
+			rawMouseY += y - rawMouseLastY;
+		}
+		rawMouseLastX = x;
+		rawMouseLastY = y;
+		rawMouseHasLastPos = true;
+	}
+	else
+	{
+		rawMouseX += mouse.lLastX;
+		rawMouseY += mouse.lLastY;
+	}
+
+	for ( int32 i = 0; i < ARRAY_SIZE(rawMouseButtons); i++ )
+	{
+		if ( mouse.usButtonFlags & downFlags[i] )
+			rawMouseButtons[i] = true;
+		if ( mouse.usButtonFlags & upFlags[i] )
+			rawMouseButtons[i] = false;
+	}
+
+	if ( mouse.usButtonFlags & RI_MOUSE_WHEEL )
+		rawMouseWheel += (SHORT)mouse.usButtonData;
+}
+#else
 HRESULT _InputInitialiseMouse(bool exclusive)
 {
 	HRESULT hr;
@@ -2684,6 +2793,7 @@ HRESULT _InputInitialiseMouse(bool exclusive)
 	
 	return S_OK;
 }
+#endif
 
 RwV2d leftStickPos;
 RwV2d rightStickPos;
@@ -2926,6 +3036,33 @@ HRESULT _InputAddJoys()
 	return S_OK;
 }
 
+#ifdef RAW_MOUSE_INPUT
+// Same format as DirectInput has, so the rest of the game doesn't have to know where it's from
+HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
+{
+	ZeroMemory( state, sizeof(DIMOUSESTATE2) );
+
+	if ( !rawMouseRegistered )
+	{
+		HRESULT hr = _InputInitialiseMouse(false);
+		if ( FAILED(hr) )
+			return hr;
+	}
+
+	state->lX = rawMouseX;
+	state->lY = rawMouseY;
+	rawMouseX = rawMouseY = 0;
+
+	// Some mice send small parts of a step
+	state->lZ = rawMouseWheel / WHEEL_DELTA * WHEEL_DELTA;
+	rawMouseWheel -= state->lZ;
+
+	for ( int32 i = 0; i < ARRAY_SIZE(rawMouseButtons); i++ )
+		state->rgbButtons[i] = rawMouseButtons[i] ? 0x80 : 0;
+
+	return S_OK;
+}
+#else
 HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
 {
 	HRESULT		  hr;
@@ -2958,6 +3095,7 @@ HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
 	
 	return S_OK;
 }
+#endif
 
 void _InputShutdown()
 {
@@ -2966,18 +3104,31 @@ void _InputShutdown()
 
 void _InputShutdownMouse()
 {
+#ifdef RAW_MOUSE_INPUT
+	if ( !rawMouseRegistered )
+		return;
+
+	RAWINPUTDEVICE device;
+	device.usUsagePage = 1;
+	device.usUsage = 2;
+	device.dwFlags = RIDEV_REMOVE;
+	device.hwndTarget = nil;
+	RegisterRawInputDevices(&device, 1, sizeof(device));
+	rawMouseRegistered = false;
+#else
 	if (PSGLOBAL(mouse) == nil)
 		return;
 
 	PSGLOBAL(mouse)->Unacquire();
 	SAFE_RELEASE(PSGLOBAL(mouse));
+#endif
 }
 
 bool _InputMouseNeedsExclusive(void)
 {
 	// FIX: I don't know why R* needed that, but it causes infamous mouse bug on modern systems.
 	//		Probably DirectInput bug, since Acquire() and GetDeviceState() reports everything A-OK.
-#ifdef FIX_BUGS
+#if defined FIX_BUGS || defined RAW_MOUSE_INPUT
 	return false;
 #endif
 	RwVideoMode vm;

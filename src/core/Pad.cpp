@@ -836,7 +836,13 @@ CMouseControllerState CMousePointerStateHelper::GetMouseSetUp()
 {
 	CMouseControllerState state;
 
-#if defined RW_D3D9 || defined RWLIBS
+#if defined RAW_MOUSE_INPUT
+	int32 numButtons = GetSystemMetrics(SM_CMOUSEBUTTONS); // 0 if there is no mouse
+	state.LMB = numButtons >= 1;
+	state.RMB = numButtons >= 2;
+	state.MMB = numButtons >= 3;
+	state.WHEELUP = state.WHEELDN = numButtons >= 1 && GetSystemMetrics(SM_MOUSEWHEELPRESENT);
+#elif defined RW_D3D9 || defined RWLIBS
 	if ( PSGLOBAL(mouse) == nil )
 		_InputInitialiseMouse(!FrontEndMenuManager.m_bMenuActive && _InputMouseNeedsExclusive());
 
@@ -906,12 +912,18 @@ void CPad::UpdateMouse()
 		DIMOUSESTATE2 state;
 
 		if ( PSGLOBAL(mouse) != nil && SUCCEEDED(_InputGetMouseState(&state)) )
+#ifndef RAW_MOUSE_INPUT
 		{
 			int32 signX = 1;
+#endif
 			int32 signy = 1;
 
 			if ( !FrontEndMenuManager.m_bMenuActive )
+#ifdef RAW_MOUSE_INPUT
+		if ( SUCCEEDED(_InputGetMouseState(&state)) )
+#else
 			{
+#endif
 				if ( MousePointerStateHelper.bInvertVertically )
 					signy = -1;
 				if ( MousePointerStateHelper.bInvertHorizontally )

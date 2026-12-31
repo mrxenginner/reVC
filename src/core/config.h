@@ -348,6 +348,7 @@ enum Config {
 // Pad
 #if !defined(RW_GL3) && defined(_WIN32)
 #define XINPUT
+#define RAW_MOUSE_INPUT // mouse of win.cpp uses Raw Input instead of DirectInput
 #endif
 #if defined XINPUT || (defined RW_GL3 && !defined LIBRW_SDL2 && !defined GTA_HANDHELD)
 #define DETECT_JOYSTICK_MENU // Then we'll expect user to enter Controller->Detect joysticks if his joystick isn't detected at the start.
