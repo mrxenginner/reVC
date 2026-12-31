@@ -17,7 +17,7 @@ jobs:
         X
         (bash cc.sh $C/w.cpp -fno-access-control) & xargs -P 4 -n 1 bash cc.sh < $C/files.txt; wait
         x86_64-w64-mingw32-g++ o/*.o -o out/w.exe -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition vendor/openal-soft/libs/Win64/libOpenAL32.dll.a vendor/mpg123/lib/Win64/libmpg123-0.lib -L$L/lib -lSDL3 -luuid -ldxgi -lddraw -ldinput8 -ldxguid -lstrmiids -lwinmm -lole32 -luuid -lgdi32 -lshlwapi -lversion
-        cp $L/bin/SDL3.dll vendor/mpg123/dist/Win64/libmpg123-0.dll vendor/openal-soft/dist/Win64/OpenAL32.dll out/
+        cp /usr/x86_64-w64-mingw32/lib/libwinpthread-1.dll out/; cp $L/bin/SDL3.dll vendor/mpg123/dist/Win64/libmpg123-0.dll vendor/openal-soft/dist/Win64/OpenAL32.dll out/
         tar xJf $C/gd.tar.xz -C out --strip-components=1
         U=https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin
         for f in amd_fidelityfx_loader_dx12.dll amd_fidelityfx_upscaler_dx12.dll; do curl -sSfL $U/$f -o out/$f; done
@@ -40,6 +40,8 @@ jobs:
       timeout-minutes: 12
       env: { ALSOFT_DRIVERS: 'null' }
       run: |
+        set +e
+        for d in w.exe *.dll; do for i in $(objdump -p $d | grep 'DLL Name' | awk '{print $3}'); do [ -e $i ] || ls /c/Windows/System32 | grep -qix $i || case $i in api-ms*) ;; *) echo "MISSING $i for $d";; esac; done; done
         [ ${{matrix.test}} != plain ] && export DBGD3D=1; [ ${{matrix.test}} = gpu ] && export GBV=1
         for s in fx "fsr 1" scene; do
           printf "[VideoMode]\nWidth=800\nHeight=600\nDepth=32\nWindowed=1\n[Graphics]\nMultiSampling=0\n" > reVC.ini
