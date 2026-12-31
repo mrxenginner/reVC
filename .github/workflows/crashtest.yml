@@ -45,5 +45,5 @@ jobs:
         [ ${{matrix.test}} != plain ] && export DBGD3D=1; [ ${{matrix.test}} = gpu ] && export GBV=1
         for s in fx "fsr 1" scene; do
           printf "[VideoMode]\nWidth=800\nHeight=600\nDepth=32\nWindowed=1\n[Graphics]\nMultiSampling=0\n" > reVC.ini
-          echo "== $s"; timeout 200 ./w.exe $s > log.txt 2>&1; echo "exit $?"; grep -a . log.txt | cut -c1-1200 | tail -150
+          echo "== $s"; timeout 200 gdb -batch -ex "set pagination off" -ex run -ex "info program" -ex "bt 40" -ex "info threads" --args ./w.exe $s > log.txt 2>&1; echo "exit $?"; grep -a . log.txt | grep -av "New Thread\|^\[Thread" | cut -c1-900 | tail -150
         done
