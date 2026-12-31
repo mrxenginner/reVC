@@ -99,6 +99,7 @@ mysrand(unsigned int seed)
 #include "extrasettings.h"
 #include "displayoptions.h"
 #include "hdr.h"
+#include "motionvectors.h"
 
 
 
@@ -1272,6 +1273,14 @@ extern bool gbRenderWorld2;
 		DebugMenuAddVarBool8("Debug Render", "gbRenderWorld0", &gbRenderWorld0, nil);
 		DebugMenuAddVarBool8("Debug Render", "gbRenderWorld1", &gbRenderWorld1, nil);
 		DebugMenuAddVarBool8("Debug Render", "gbRenderWorld2", &gbRenderWorld2, nil);
+#endif
+
+#ifdef MOTION_VECTORS
+		static const char *motionviews[] = { "Off", "Motion", "Depth", "Error" };
+		e = DebugMenuAddVar("Render", "Motion vectors (needs MSAA off)", &CMotionVectors::ms_nView, nil,
+			1, CMotionVectors::VIEW_OFF, CMotionVectors::NUM_VIEWS-1, motionviews);
+		DebugMenuEntrySetWrap(e, true);
+		DebugMenuAddVarBool8("Render", "Camera jitter (needs MSAA off)", &CMotionVectors::ms_bJitter, nil);
 #endif
 
 #ifdef EXTENDED_COLOURFILTER

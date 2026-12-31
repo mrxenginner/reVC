@@ -623,6 +623,9 @@ AtomicFirstPass(RpAtomic *atomic, int pass)
 	bool setupDone = false;
 	bool defer = false;
 	SetMatrix(building, atomic->getFrame()->getLTM());
+#ifdef MOTION_VECTORS
+	captureMotion(atomic, building->instHeader);
+#endif
 
 	InstanceData *inst = building->instHeader->inst;
 	for(rw::uint32 i = 0; i < building->instHeader->numMeshes; i++, inst++){
@@ -678,6 +681,9 @@ AtomicFullyTransparent(RpAtomic *atomic, int pass, int fadeAlpha)
 	building->fadeAlpha = fadeAlpha;
 	building->lighting = !!(atomic->geometry->flags & rw::Geometry::LIGHT);
 	SetMatrix(building, atomic->getFrame()->getLTM());
+#ifdef MOTION_VECTORS
+	captureMotion(atomic, building->instHeader);
+#endif
 	numBlendInsts[pass]++;
 }
 

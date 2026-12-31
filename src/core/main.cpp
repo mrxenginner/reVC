@@ -74,6 +74,7 @@
 #include "postfx.h"
 #include "postprocessing.h"
 #include "renderscale.h"
+#include "motionvectors.h"
 #include "hdr.h"
 #include "custompipes.h"
 #include "screendroplets.h"
@@ -1620,6 +1621,9 @@ Idle(void *arg)
 #ifdef RENDER_SCALE
 		CRenderScale::Begin(Scene.camera);
 #endif
+#ifdef MOTION_VECTORS
+		CMotionVectors::Begin(Scene.camera);
+#endif
 
 		if(CWeather::LightningFlash && !CCullZones::CamNoRain()){
 			if(!DoRWStuffStartOfFrame_Horizon(255, 255, 255, 255, 255, 255, 255))
@@ -1648,6 +1652,10 @@ Idle(void *arg)
 
 		RenderDebugShit();
 		RenderEffects();
+
+#ifdef MOTION_VECTORS
+		CMotionVectors::End(Scene.camera);
+#endif
 
 #ifdef RENDER_SCALE
 		CRenderScale::End(Scene.camera); // the rest is drawn with all pixels of the screen
@@ -1725,6 +1733,9 @@ Idle(void *arg)
 	return;
 
 popret:
+#ifdef MOTION_VECTORS
+	CMotionVectors::Cancel(Scene.camera);
+#endif
 #ifdef RENDER_SCALE
 	CRenderScale::Cancel(Scene.camera);
 #endif
