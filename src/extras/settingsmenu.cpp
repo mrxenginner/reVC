@@ -1188,6 +1188,14 @@ CSettingsMenu::ProcessVideoConfirm(void)
 	FrontEndMenuManager.m_nMouseOldPosX = FrontEndMenuManager.m_nMousePosX;
 	FrontEndMenuManager.m_nMouseOldPosY = FrontEndMenuManager.m_nMousePosY;
 
+#ifdef RW_D3D9
+	// Can't be seen now, and a minimized window has no size to go back to
+	if (_psIsMinimized()) {
+		confirmTimerStarted = false;
+		return;
+	}
+#endif
+
 	// Changing the mode can take seconds, so count from the first frame after it. Also ignore the press that applied it.
 	if (!confirmTimerStarted) {
 		confirmTimerStarted = true;

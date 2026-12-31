@@ -83,6 +83,7 @@ BOOL _InputIsExtended(INT flag);
 
 void CenterVideo(void);
 void CloseClip(void);
+RwBool _psIsMinimized();
 
 #ifdef    __cplusplus
 }

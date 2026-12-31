@@ -1449,6 +1449,11 @@ RwBool IsForegroundApp()
 	return !!ForegroundApp;
 }
 
+RwBool _psIsMinimized()
+{
+	return !!IsIconic(PSGLOBAL(window));
+}
+
 UINT GetBestRefreshRate(UINT width, UINT height, UINT depth)
 {
 #ifdef USE_D3D9
