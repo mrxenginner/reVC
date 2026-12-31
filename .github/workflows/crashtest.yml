@@ -5,7 +5,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    strategy: { matrix: { code: [old, new] } }
+    strategy: { matrix: { code: [new] } }
     steps:
     - uses: actions/checkout@v4
       with: { submodules: 'true' }
@@ -24,6 +24,7 @@ jobs:
         tar xJf $C/gd.tar.xz -C out --strip-components=1
         U=https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin
         for f in amd_fidelityfx_loader_dx12.dll amd_fidelityfx_upscaler_dx12.dll; do curl -sSfL $U/$f -o out/$f; done
+        V=vendor/fidelityfx; mkdir out/mock; x86_64-w64-mingw32-g++ -O1 -shared -static -I$V/api/include -I$V/upscalers/include $C/m.cpp -o out/mock/amd_fidelityfx_loader_dx12.dll
         ls -la out
     - uses: actions/upload-artifact@v4
       with: { name: 'crashtest-${{matrix.code}}', path: out }
@@ -34,22 +35,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-        - { code: old, s: fx, env: 'NOBB=1 FXMODE=0' }
-        - { code: old, s: fx, env: 'NOBB=1 FXMODE=1' }
-        - { code: old, s: fx, env: 'NOBB=1 FXMODE=4' }
-        - { code: old, s: fx, env: 'NOBB=1' }
-        - { code: old, s: game, env: 'A=1' }
-        - { code: old, s: revert, env: 'A=1' }
-        - { code: new, s: fx, env: 'NOBB=1 FXMODE=4 DBGD3D=1' }
-        - { code: new, s: fx, env: 'NOBB=1 FXMODE=0 DBGD3D=1 GBV=1' }
-        - { code: new, s: fx, env: 'NOBB=1 FXMODE=1 DBGD3D=1 GBV=1' }
-        - { code: new, s: fx, env: 'NOBB=1 FXMODE=2 DBGD3D=1 GBV=1' }
-        - { code: new, s: fx, env: 'NOBB=1 FXMODE=2 WARP=1' }
-        - { code: new, s: fx, env: 'NOBB=1 FXMODE=2 WARP=1 DBGD3D=1' }
-        - { code: new, s: fx, env: 'NOBB=1 FXMODE=3 WARP=1' }
-        - { code: new, s: hdr, env: 'W=1280 H=1024' }
-        - { code: new, s: start, env: 'MS=2' }
-        - { code: new, s: motion, env: 'DBGD3D=1 W=1024 H=768' }
+        - { code: new, s: 'fsr 11', env: 'MOCK=1 DBGD3D=1 W=1024 H=768' }
+        - { code: new, s: 'fsr 17', env: 'MOCK=1 W=1024 H=768' }
+        - { code: new, s: 'fsr 17', env: 'MOCK=1 DBGD3D=1 W=1024 H=768' }
+        - { code: new, s: fx, env: 'MOCK=1 NOBB=1 FXMODE=2 DBGD3D=1' }
+        - { code: new, s: fx, env: 'MOCK=1 NOBB=1 DBGD3D=1' }
     steps:
     - uses: actions/download-artifact@v4
       with: { name: 'crashtest-${{matrix.code}}' }
@@ -60,6 +50,7 @@ jobs:
       env: { ALSOFT_DRIVERS: 'null' }
       run: |
         set +e; export ${{matrix.env}}
+        [ -n "$MOCK" ] && cp mock/*.dll .
         [ -n "$WARP" ] && curl -sSfL https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.16.1/microsoft.direct3d.warp.1.0.16.1.nupkg -o n.zip && unzip -qo n.zip -d n && find n -name "*.dll" && cp n/build/native/bin/x64/d3d10warp.dll .
         printf "[VideoMode]\nWidth=${W:-800}\nHeight=${H:-600}\nDepth=32\nWindowed=1\n[Graphics]\nMultiSampling=${MS:-0}\n" > reVC.ini
         timeout 420 gdb -batch -ex "set pagination off" -ex run -ex 'print $_siginfo' -ex 'print/x $_exitcode' -ex "bt 40" --args ./w.exe ${{matrix.s}} > log.txt 2>&1; echo "RESULT gdb $?"
