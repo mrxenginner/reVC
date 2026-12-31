@@ -1036,7 +1036,7 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 				str = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[0].m_EntryName);
 			break;
 		default:
-			str = TheText.Get(aScreens[m_nCurrScreen].m_aEntries[0].m_EntryName);
+			str = GetMenuText(aScreens[m_nCurrScreen].m_aEntries[0].m_EntryName);
 			break;
 		}
 
@@ -1267,10 +1267,10 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 				case MENUACTION_RADARMODE:
 					switch (m_PrefsRadarMode) {
 						case 0:
-							rightText = TheText.Get("FED_RDM");
+							rightText = GetMenuText("FED_RDM");
 							break;
 						case 1:
-							rightText = TheText.Get("FED_RDB");
+							rightText = GetMenuText("FED_RDB");
 							break;
 						case 2:
 							rightText = TheText.Get("FEM_OFF");
@@ -1298,14 +1298,23 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 					rightText = TheText.Get(MousePointerStateHelper.bInvertVertically ? "FEM_OFF" : "FEM_ON");
 					break;
 				case MENUACTION_SCREENRES:
+#ifdef TABBED_SETTINGS_MENU
+					// Without colour depth, which is always 32
+					strncpy(asciiTemp, _psGetVideoModeList()[m_nDisplayVideoMode], sizeof(asciiTemp) - 1);
+					asciiTemp[sizeof(asciiTemp) - 1] = '\0';
+					if (strlen(asciiTemp) > 5 && !strcmp(&asciiTemp[strlen(asciiTemp) - 5], " X 32"))
+						asciiTemp[strlen(asciiTemp) - 5] = '\0';
+					AsciiToUnicode(asciiTemp, unicodeTemp);
+#else
 					AsciiToUnicode(_psGetVideoModeList()[m_nDisplayVideoMode], unicodeTemp);
+#endif
 					rightText = unicodeTemp;
 #ifdef DISPLAY_OPTIONS
 					// Always as large as the monitor
 					if (CDisplayOptions::GetDisplayedScreenMode() == CDisplayOptions::SCREEN_BORDERLESS)
 						rightText = CDisplayOptions::GetBorderlessSizeText();
 
-					if (!CDisplayOptions::CanChangeVideo() || CDisplayOptions::GetDisplayedScreenMode() == CDisplayOptions::SCREEN_BORDERLESS) {
+					if (CDisplayOptions::GetDisplayedScreenMode() == CDisplayOptions::SCREEN_BORDERLESS) {
 #else
 					if (!m_bGameNotLoaded) {
 #endif
@@ -5190,7 +5199,7 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
 #endif
 			case MENUACTION_SCREENRES:
 #ifdef DISPLAY_OPTIONS
-				if (CDisplayOptions::CanChangeVideo() && CDisplayOptions::GetDisplayedScreenMode() != CDisplayOptions::SCREEN_BORDERLESS) {
+				if (CDisplayOptions::GetDisplayedScreenMode() != CDisplayOptions::SCREEN_BORDERLESS) {
 #else
 				if (m_bGameNotLoaded) {
 #endif

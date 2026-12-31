@@ -10,6 +10,7 @@
 #include "ControllerConfig.h"
 #include "CutsceneMgr.h"
 #include "Font.h"
+#include "Frontend.h"
 #include "General.h"
 #include "ParticleType.h"
 #include "Replay.h"
@@ -32,11 +33,14 @@ float CExtraSettings::ms_fCameraShake = 1.0f;
 float CExtraSettings::ms_fFOVScale = 1.0f;
 
 // Same order as frameRateCaps in MenuScreensCustom.cpp
-static const int32 aFrameRates[] = { 30, 60, 75, 90, 120, 144, 165, 240 };
+static const int32 aFrameRates[] = { 30, 60, 75, 90, 120, 144, 165, 240 }; // followed by unlimited
 
 void
 CExtraSettings::SettingsLoaded(void)
 {
+	// The limiter was a setting of its own before. If it was off, there was no cap.
+	if (!FrontEndMenuManager.m_PrefsFrameLimiter)
+		ms_nFrameRateCap = FRAMERATE_UNLIMITED;
 	SetFrameRateCap();
 }
 
@@ -63,7 +67,9 @@ CExtraSettings::GetDefault(const void *setting, float &value)
 void
 CExtraSettings::SetFrameRateCap(void)
 {
-	RsGlobal.maxFPS = aFrameRates[ms_nFrameRateCap];
+	FrontEndMenuManager.m_PrefsFrameLimiter = ms_nFrameRateCap != FRAMERATE_UNLIMITED;
+	if (FrontEndMenuManager.m_PrefsFrameLimiter)
+		RsGlobal.maxFPS = aFrameRates[ms_nFrameRateCap];
 }
 
 #ifdef ANISOTROPIC_FILTERING

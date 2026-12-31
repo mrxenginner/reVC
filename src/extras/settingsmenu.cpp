@@ -75,7 +75,7 @@ struct SettingsText
 {
 	const char *key;
 	const char *text;
-	wchar converted[32];
+	wchar converted[128];
 };
 
 static SettingsText aTexts[] = {
@@ -85,8 +85,9 @@ static SettingsText aTexts[] = {
 	{ "FEH_ACC", "ACCESSIBILITY" },
 	{ "FET_RVT", "REVERT" },
 	{ "FEV_KEP", "KEEP" },
+	{ "FEM_VSC", "V-SYNC" }, // same word in every language
 #ifdef EXTRA_SETTINGS
-	{ "FEM_FRC", "FRAME RATE CAP" },
+	{ "FEM_FRC", "FPS CAP" },
 	{ "FEM_AFL", "TEXTURE FILTERING" },
 	{ "FEM_PRT", "PARTICLES" },
 	{ "FEC_FOV", "FIELD OF VIEW" },
@@ -103,6 +104,7 @@ static SettingsText aTexts[] = {
 	{ "FEV_144", "144" },
 	{ "FEV_165", "165" },
 	{ "FEV_240", "240" },
+	{ "FEV_UNL", "UNLIMITED" },
 	{ "FEV_2X", "2X" },
 	{ "FEV_4X", "4X" },
 	{ "FEV_8X", "8X" },
@@ -120,6 +122,44 @@ static SettingsText aTexts[] = {
 #endif
 };
 
+// Current words for things that have a dated name in the GXT files. Only used in English, the other languages keep their translation.
+static SettingsText aModernTexts[] = {
+	{ "FED_RES", "RESOLUTION" },
+	{ "FEM_SCF", "DISPLAY MODE" },
+	{ "FED_WIS", "ASPECT RATIO" },
+	{ "FEM_PED", "PEDESTRIAN DENSITY" },
+	{ "FEM_CAR", "TRAFFIC DENSITY" },
+	{ "FED_AAS", "ANTI-ALIASING" },
+	{ "FEM_ISL", "LOADED MAP AREA" },
+	{ "FEM_2PR", "TWO-PASS TRANSPARENCY" },
+	{ "FED_TRA", "MOTION BLUR" },
+	{ "FED_VPL", "VEHICLE REFLECTIONS" },
+	{ "FED_PRM", "CHARACTER RIM LIGHT" },
+	{ "FED_RGL", "ROAD REFLECTIONS" },
+	{ "FEC_FRC", "FREE-LOOK CAMERA" },
+	{ "FEM_CSB", "CUTSCENE LETTERBOX" },
+	{ "FEC_RED", "KEY BINDINGS" },
+	{ "FET_AGS", "CONTROLLER SETTINGS" },
+	{ "FEC_CCF", "BUTTON LAYOUT" },
+	{ "FEC_TYP", "CONTROLLER TYPE" },
+	{ "FEC_JOD", "SELECT CONTROLLER" },
+	{ "FEC_JDE", "SELECTED CONTROLLER" },
+	{ "FEC_JPR", "Press any button on the controller that you want to use, and it will be selected." },
+	{ "FEC_IVV", "INVERT MOUSE Y-AXIS" },
+	{ "FEC_ILU", "INVERT CONTROLLER Y-AXIS" },
+	{ "FET_MST", "MOUSE STEERING" },
+	{ "FEA_SFX", "EFFECTS VOLUME" },
+	{ "FEA_3DH", "AUDIO DEVICE" },
+	{ "FEA_SPK", "SPEAKER SETUP" },
+	{ "FET_DAM", "ENVIRONMENTAL REVERB" },
+	{ "FED_HUD", "HUD" },
+	{ "FED_RDR", "MINIMAP" },
+	{ "FED_RDM", "MAP AND ICONS" },
+	{ "FED_RDB", "ICONS ONLY" },
+	{ "FED_MFX", "STANDARD" },
+	{ "FED_NEO", "XBOX" },
+};
+
 enum
 {
 	COST_NONE,
@@ -134,7 +174,7 @@ enum
 {
 	SETTING_LIVE,			// in use as soon as it's changed
 	SETTING_APPLY,			// needs Apply
-	SETTING_APPLY_MAINMENU,	// needs Apply, and can't be changed during a game
+	SETTING_APPLY_VIDEO,	// needs Apply, and can only be changed during a game with DISPLAY_OPTIONS
 	SETTING_NOTAG			// opens another page or is a button
 };
 
@@ -151,13 +191,17 @@ struct SettingsDescription
 // Costs are estimates from what the code does with the setting, compared to the rest of this game.
 static const SettingsDescription aDescriptions[] = {
 	// Display
-	{ "FED_RES", SETTING_APPLY_MAINMENU, COST_HIGH, COST_NONE, COST_MEDIUM, "Size of the picture. Higher is sharper." },
+	{ "FED_RES", SETTING_APPLY_VIDEO, COST_HIGH, COST_NONE, COST_MEDIUM, "Size of the picture. Higher is sharper." },
 #ifdef DISPLAY_OPTIONS
-	{ "FEM_RFR", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "How often the monitor shows a new picture. Only for full screen." },
-	{ "FEM_SCF", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "Borderless fills the monitor and makes it quicker to switch to other programs." },
-	{ "FEM_MON", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "The monitor the game is shown on. Locked if there is only one." },
+	{ "FEM_RFR", SETTING_APPLY_VIDEO, COST_NONE, COST_NONE, COST_NONE, "How often the monitor shows a new picture. Only for full screen." },
+	{ "FEM_SCF", SETTING_APPLY_VIDEO, COST_NONE, COST_NONE, COST_NONE, "Borderless fills the monitor and makes it quicker to switch to other programs." },
+#ifdef RW_D3D9
+	{ "FEM_MON", SETTING_APPLY_VIDEO, COST_NONE, COST_NONE, COST_NONE, "The monitor the game is shown on. Full screen can only move to another one in the main menu." },
 #else
-	{ "FEM_SCF", SETTING_APPLY_MAINMENU, COST_NONE, COST_NONE, COST_NONE, "Runs the game on the full screen or in a window." },
+	{ "FEM_MON", SETTING_APPLY_VIDEO, COST_NONE, COST_NONE, COST_NONE, "The monitor the game is shown on. Locked if there is no other one to pick." },
+#endif
+#else
+	{ "FEM_SCF", SETTING_APPLY_VIDEO, COST_NONE, COST_NONE, COST_NONE, "Runs the game on the full screen or in a window." },
 #endif
 	{ "FED_WIS", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "Shape of the picture. Auto follows the resolution." },
 #ifdef DISPLAY_OPTIONS
@@ -166,8 +210,7 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEM_VSC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Stops tearing by waiting for the screen. Controls can feel slightly slower." },
 #endif
 #ifdef EXTRA_SETTINGS
-	{ "FEM_FRM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Keeps the frame rate at or below the frame rate cap." },
-	{ "FEM_FRC", SETTING_LIVE, COST_HIGH, COST_HIGH, COST_NONE, "Used if the frame limiter is on. 30 is what the game was made for." },
+	{ "FEM_FRC", SETTING_LIVE, COST_HIGH, COST_HIGH, COST_NONE, "Highest frame rate. The game was made for 30. V-Sync can still limit it." },
 #else
 	{ "FEM_FRM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Holds the game at 30 frames per second, the speed it was made for." },
 #endif
@@ -176,12 +219,12 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEM_LOD", SETTING_LIVE, COST_MEDIUM, COST_MEDIUM, COST_LOW, "How far away buildings and objects keep their full detail." },
 	{ "FEM_PED", SETTING_LIVE, COST_LOW, COST_MEDIUM, COST_LOW, "How many people walk the streets." },
 	{ "FEM_CAR", SETTING_LIVE, COST_LOW, COST_MEDIUM, COST_LOW, "How many cars are on the road." },
-	{ "FED_AAS", SETTING_APPLY_MAINMENU, COST_MEDIUM, COST_NONE, COST_HIGH, "Smooths jagged edges. Higher is smoother." },
+	{ "FED_AAS", SETTING_APPLY_VIDEO, COST_MEDIUM, COST_NONE, COST_HIGH, "Smooths jagged edges. Higher is smoother." },
 	{ "FEM_ISL", SETTING_APPLY, COST_NONE, COST_LOW, COST_HIGH, "How much of the map stays loaded. Higher means less loading between islands." },
 	{ "FEM_2PR", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "Draws see-through edges in two passes, like the PS2 version." },
 	{ "FED_CLF", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Tints the picture. Normal is the PS2 look, Mobile is the phone version's." },
 	{ "FED_TRA", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Adds the PS2 colour tint and light trails." },
-	{ "FED_VPL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "How car paint reflects light. Neo is closer to the Xbox version." },
+	{ "FED_VPL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "How car paint reflects light. Xbox is closer to the Xbox version." },
 	{ "FED_PRM", SETTING_LIVE, COST_LOW, COST_NONE, COST_NONE, "Adds a soft light around the edges of people." },
 	{ "FED_WLM", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Uses baked light maps on parts of the world that have them." },
 	{ "FED_RGL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Adds shine to roads." },
@@ -228,12 +271,12 @@ static const SettingsDescription aDescriptions[] = {
 	// Accessibility
 	{ "FED_SUB", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows speech as text." },
 	{ "FED_HUD", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows health, money, weapon and time." },
-	{ "FED_RDR", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows the radar with the map, with markers only, or not at all." },
+	{ "FED_RDR", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows the minimap with the map, with icons only, or not at all." },
 	{ "MAP_LEG", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows what each map symbol means." },
 	// Buttons
 	{ "FET_APP", SETTING_NOTAG, 0, 0, 0, "Use the changes on this tab that are waiting." },
 	{ "FET_RVT", SETTING_NOTAG, 0, 0, 0, "Put this tab back to how it was when you opened Settings." },
-	{ "FET_DEF", SETTING_NOTAG, 0, 0, 0, "Set this tab to its defaults. Resolution and screen format stay the same." },
+	{ "FET_DEF", SETTING_NOTAG, 0, 0, 0, "Set this tab to its defaults. Resolution and display mode stay the same." },
 };
 
 // ---- Helpers
@@ -394,7 +437,7 @@ GetVideoState(void)
 }
 
 static void
-SetVideoState(const VideoState &state)
+ChangeVideo(const VideoState &state)
 {
 #ifdef DISPLAY_OPTIONS
 	if (state.mode >= 0)
@@ -420,6 +463,33 @@ SetVideoState(const VideoState &state)
 	DMAudio.Service();
 	FrontEndMenuManager.CentreMousePointer();
 	FrontEndMenuManager.m_nOptionHighlightTransitionBlend = 0;
+}
+
+static bool
+SetVideoState(const VideoState &state)
+{
+#ifdef DISPLAY_OPTIONS
+	VideoState previousState = GetVideoState();
+	ChangeVideo(state);
+	if (CDisplayOptions::ms_bChangeFailed) {
+		ChangeVideo(previousState);
+		FrontEndMenuManager.SetHelperText(5);
+		return false;
+	}
+#else
+	ChangeVideo(state);
+#endif
+	return true;
+}
+
+static bool
+CanChangeVideo(void)
+{
+#ifdef DISPLAY_OPTIONS
+	return true;
+#else
+	return FrontEndMenuManager.m_bGameNotLoaded;
+#endif
 }
 
 // ---- Reading and writing the value of any option
@@ -725,17 +795,26 @@ CSettingsMenu::HasPendingChanges(void)
 	return false;
 }
 
+static wchar*
+FindText(SettingsText *texts, int32 num, const char *key)
+{
+	for (int32 i = 0; i < num; i++) {
+		if (strcmp(texts[i].key, key) == 0) {
+			if (texts[i].converted[0] == '\0')
+				AsciiToUnicode(texts[i].text, texts[i].converted);
+			return texts[i].converted;
+		}
+	}
+	return nil;
+}
+
 wchar*
 CSettingsMenu::GetText(const char *key)
 {
-	for (int32 i = 0; i < (int32)ARRAY_SIZE(aTexts); i++) {
-		if (strcmp(aTexts[i].key, key) == 0) {
-			if (aTexts[i].converted[0] == '\0')
-				AsciiToUnicode(aTexts[i].text, aTexts[i].converted);
-			return aTexts[i].converted;
-		}
-	}
-	return TheText.Get(key);
+	wchar *text = FindText(aTexts, ARRAY_SIZE(aTexts), key);
+	if (text == nil && FrontEndMenuManager.m_PrefsLanguage == CMenuManager::LANGUAGE_AMERICAN)
+		text = FindText(aModernTexts, ARRAY_SIZE(aModernTexts), key);
+	return text ? text : TheText.Get(key);
 }
 
 void
@@ -780,8 +859,7 @@ static void
 ChangeVideoStateAndAsk(const VideoState &state, bool &confirming)
 {
 	oldVideoState = GetVideoState();
-	SetVideoState(state);
-	confirming = true;
+	confirming = SetVideoState(state);
 	confirmTimerStarted = false;
 	keepSelected = false;
 }
@@ -804,7 +882,7 @@ CSettingsMenu::Apply(void)
 		videoState.width = vm.width;
 		videoState.height = vm.height;
 		videoState.depth = vm.depth;
-		videoState.monitor = CDisplayOptions::ms_nDisplayMonitor;
+		videoState.monitor = CDisplayOptions::GetWantedMonitor();
 	}
 #endif
 
@@ -845,7 +923,7 @@ CSettingsMenu::Apply(void)
 		FrontEndMenuManager.SetHelperText(5);
 	FrontEndMenuManager.SaveSettings();
 
-	if (videoState != GetVideoState() && FrontEndMenuManager.m_bGameNotLoaded)
+	if (videoState != GetVideoState() && CanChangeVideo())
 		ChangeVideoStateAndAsk(videoState, ms_bConfirmingVideo);
 }
 
@@ -883,7 +961,7 @@ CSettingsMenu::Revert(void)
 		RevertControls();
 
 	// The old mode is known to work, so there's no need to ask
-	if (videoState != GetVideoState() && FrontEndMenuManager.m_bGameNotLoaded)
+	if (videoState != GetVideoState() && CanChangeVideo())
 		SetVideoState(videoState);
 
 	FrontEndMenuManager.SaveSettings();
@@ -920,7 +998,7 @@ CSettingsMenu::Reset(void)
 		else if (IsRefreshRateEntry(entry)) {
 			if (CDisplayOptions::ms_nScreenMode == CDisplayOptions::SCREEN_FULLSCREEN)
 				videoState.refreshRate = 0;
-			else if (CDisplayOptions::CanChangeVideo())
+			else
 				CDisplayOptions::ms_nRefreshRate = CDisplayOptions::ms_nDisplayRefreshRate = videoState.refreshRate = 0; // not in use, so nothing has to change
 		}
 #endif
@@ -933,7 +1011,7 @@ CSettingsMenu::Reset(void)
 #endif
 	FrontEndMenuManager.SaveSettings();
 
-	if (videoState != GetVideoState() && FrontEndMenuManager.m_bGameNotLoaded)
+	if (videoState != GetVideoState() && CanChangeVideo())
 		ChangeVideoStateAndAsk(videoState, ms_bConfirmingVideo);
 	return true;
 }
@@ -1243,7 +1321,7 @@ CSettingsMenu::DrawDescription(void)
 		return;
 
 	const char *tag;
-	if (description->type == SETTING_APPLY_MAINMENU && !FrontEndMenuManager.m_bGameNotLoaded)
+	if (description->type == SETTING_APPLY_VIDEO && !CanChangeVideo())
 		tag = "Main menu only";
 	else if (IsPending(entry))
 		tag = "Changed: choose Apply to use it";

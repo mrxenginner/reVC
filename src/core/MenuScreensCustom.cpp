@@ -43,7 +43,7 @@
 #ifdef DISPLAY_OPTIONS // these are saved in re3.cpp
 	#define VIDEOMODE_SELECTOR \
 		MENUACTION_CFO_DYNAMIC, "FEM_RFR", { new CCFODynamic(nil, nil, nil, CDisplayOptions::DrawRefreshRate, CDisplayOptions::ChangeRefreshRate) }, 0, 0, MENUALIGN_LEFT, \
-		MENUACTION_CFO_SELECT, "FEM_SCF", { new CCFOSelect(&CDisplayOptions::ms_nScreenMode, nil, nil, screenModes, ARRAY_SIZE(screenModes), true, ScreenModeAfterChange, true) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SELECT, "FEM_SCF", { new CCFOSelect(&CDisplayOptions::ms_nScreenMode, nil, nil, screenModes, ARRAY_SIZE(screenModes), true, ScreenModeAfterChange, false) }, 0, 0, MENUALIGN_LEFT, \
 		MENUACTION_CFO_DYNAMIC, "FEM_MON", { new CCFODynamic(nil, nil, nil, CDisplayOptions::DrawMonitor, CDisplayOptions::ChangeMonitor) }, 0, 0, MENUALIGN_LEFT,
 	#define VSYNC_SELECTOR MENUACTION_CFO_DYNAMIC, "FEM_VSC", { new CCFODynamic(nil, nil, nil, CDisplayOptions::DrawVSync, CDisplayOptions::ChangeVSync) }, 0, 0, MENUALIGN_LEFT,
 #elif defined(IMPROVED_VIDEOMODE) && !defined(GTA_HANDHELD)
@@ -270,7 +270,10 @@ void MultiSamplingButtonPress(int8 action) {
 			FrontEndMenuManager.SaveSettings();
 		}
 	} else if (action == FEOPTION_ACTION_LEFT || action == FEOPTION_ACTION_RIGHT) {
-		if (FrontEndMenuManager.m_bGameNotLoaded) {
+#ifndef DISPLAY_OPTIONS // otherwise it can be changed during a game
+		if (FrontEndMenuManager.m_bGameNotLoaded)
+#endif
+		{
 			FrontEndMenuManager.m_nDisplayMSAALevel += (action == FEOPTION_ACTION_RIGHT ? 1 : -1);
 
 			int i = 0;
@@ -312,8 +315,10 @@ wchar* MultiSamplingDraw(bool *disabled, bool userHovering) {
 	}
 #endif
 
+#ifndef DISPLAY_OPTIONS
 	if (!FrontEndMenuManager.m_bGameNotLoaded)
 		*disabled = true;
+#endif
 
 	switch (FrontEndMenuManager.m_nDisplayMSAALevel) {
 		case 0:
@@ -439,7 +444,7 @@ void ControllerTypeAfterChange(int8 before, int8 after)
 #endif
 
 #ifdef EXTRA_SETTINGS
-const char *frameRateCaps[] = { "FEV_30", "FEV_60", "FEV_75", "FEV_90", "FEV_120", "FEV_144", "FEV_165", "FEV_240" };
+const char *frameRateCaps[] = { "FEV_30", "FEV_60", "FEV_75", "FEV_90", "FEV_120", "FEV_144", "FEV_165", "FEV_240", "FEV_UNL" };
 const char *particleAmounts[] = { "FEM_LOW", "FEM_MED", "FEM_HIG" };
 
 void FrameRateCapAfterChange(int8 before, int8 after) {
@@ -562,8 +567,11 @@ CMenuScreenCustom aScreens[] = {
 #elif defined LEGACY_MENU_OPTIONS
 		MENUACTION_FRAMESYNC,	"FEM_VSC", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 #endif
+#ifdef EXTRA_SETTINGS
+		FRAMERATECAP_SELECTOR // has an unlimited option, so the limiter doesn't need its own switch
+#else
 		MENUACTION_FRAMELIMIT,	"FEM_FRM", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
-		FRAMERATECAP_SELECTOR
+#endif
 		MENUACTION_BRIGHTNESS,	"FED_BRI", { nil, SAVESLOT_NONE, MENUPAGE_DISPLAY_SETTINGS }, 0, 0, MENUALIGN_LEFT,
 		SETTINGS_FOOTER(MENUPAGE_DISPLAY_SETTINGS)
 	},

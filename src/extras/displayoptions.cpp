@@ -19,6 +19,7 @@ int32 CDisplayOptions::ms_nRefreshRate = 0;
 int8 CDisplayOptions::ms_bHalfVSync = false;
 int32 CDisplayOptions::ms_nDisplayRefreshRate = 0;
 int32 CDisplayOptions::ms_nDisplayMonitor = 0;
+bool CDisplayOptions::ms_bChangeFailed = false;
 
 int32 CDisplayOptions::ms_aRefreshRates[rw::Engine::MAXREFRESHRATES];
 int32 CDisplayOptions::ms_nNumRefreshRates = 0;
@@ -63,12 +64,6 @@ CDisplayOptions::GetDisplayedScreenMode(void)
 	return entry ? entry->m_CFOSelect->displayedValue : ms_nScreenMode;
 }
 
-bool
-CDisplayOptions::CanChangeVideo(void)
-{
-	return FrontEndMenuManager.m_bGameNotLoaded;
-}
-
 // ---- VSync
 
 int8
@@ -103,7 +98,20 @@ CDisplayOptions::GetFlipFlags(void)
 bool
 CDisplayOptions::IsMonitorPending(void)
 {
-	return ms_nDisplayMonitor != FrontEndMenuManager.m_nPrefsSubsystem;
+	return GetWantedMonitor() != FrontEndMenuManager.m_nPrefsSubsystem;
+}
+
+// D3D9 can't move full screen to another monitor without losing everything that's loaded
+bool
+CDisplayOptions::IsMonitorFixed(void)
+{
+	return !FrontEndMenuManager.m_bGameNotLoaded && GetDisplayedScreenMode() == SCREEN_FULLSCREEN && rw::Engine::getExclusiveSubSystem() != -1;
+}
+
+int32
+CDisplayOptions::GetWantedMonitor(void)
+{
+	return IsMonitorFixed() ? rw::Engine::getExclusiveSubSystem() : ms_nDisplayMonitor;
 }
 
 bool
@@ -200,7 +208,7 @@ CDisplayOptions::SetEngineRefreshRate(void)
 bool
 CDisplayOptions::CanChangeRefreshRate(void)
 {
-	return CanChangeVideo() && GetDisplayedScreenMode() == SCREEN_FULLSCREEN && !IsMonitorPending();
+	return GetDisplayedScreenMode() == SCREEN_FULLSCREEN && !IsMonitorPending();
 }
 
 wchar*
@@ -247,14 +255,15 @@ CDisplayOptions::DrawMonitor(bool *disabled, bool userHovering)
 	static wchar text[64];
 	int32 x, y, width, height;
 
-	if (!CanChangeVideo() || RwEngineGetNumSubSystems() < 2)
+	int32 monitor = GetWantedMonitor();
+	if (IsMonitorFixed() || RwEngineGetNumSubSystems() < 2)
 		*disabled = true;
 
 	// Not every backend knows the name of the monitor, but all of them know its size
-	if (GetMonitorRect(ms_nDisplayMonitor, x, y, width, height))
-		sprintf(gString, "%d - %d X %d", ms_nDisplayMonitor + 1, width, height);
+	if (GetMonitorRect(monitor, x, y, width, height))
+		sprintf(gString, "%d - %d X %d", monitor + 1, width, height);
 	else
-		sprintf(gString, "%d", ms_nDisplayMonitor + 1);
+		sprintf(gString, "%d", monitor + 1);
 	AsciiToUnicode(gString, text);
 	return text;
 }
@@ -263,7 +272,7 @@ void
 CDisplayOptions::ChangeMonitor(int8 action)
 {
 	int32 numMonitors = RwEngineGetNumSubSystems();
-	if (action != FEOPTION_ACTION_LEFT && action != FEOPTION_ACTION_RIGHT || !CanChangeVideo() || numMonitors < 2)
+	if (action != FEOPTION_ACTION_LEFT && action != FEOPTION_ACTION_RIGHT || IsMonitorFixed() || numMonitors < 2)
 		return;
 
 	ms_nDisplayMonitor = (ms_nDisplayMonitor + (action == FEOPTION_ACTION_RIGHT ? 1 : numMonitors - 1)) % numMonitors;

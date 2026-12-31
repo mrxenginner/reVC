@@ -883,11 +883,65 @@ RwChar **_psGetVideoModeList()
 	return _VMList;
 }
 
+#ifdef DISPLAY_OPTIONS
+// During a game everything that's loaded has to survive, so engine can't be restarted like in _psSetVideoMode
+static RwBool
+ChangeVideoModeInGame(RwInt32 subSystem, RwInt32 videoMode)
+{
+	if (PSGLOBAL(fullScreen))
+	{
+		// Window belongs to D3D until then
+		if (!RwEngineSetSubSystem(rw::Engine::getExclusiveSubSystem()) || !RwEngineSetVideoMode(0) || !rw::Engine::resetDisplay())
+			return FALSE;
+		PSGLOBAL(fullScreen) = FALSE;
+	}
+
+	GcurSel = subSystem;
+	GcurSelVM = videoMode;
+
+	useDefault = TRUE;
+	RwBool changed = psSelectDevice() && rw::Engine::resetDisplay();
+	useDefault = FALSE;
+
+	if (!changed)
+		return FALSE;
+
+	if (PSGLOBAL(fullScreen))
+	{
+		// D3D should have done it already
+		int32 x, y, width, height;
+		if (CDisplayOptions::GetMonitorRect(GcurSel, x, y, width, height))
+			SetWindowPos(PSGLOBAL(window), HWND_TOPMOST, x, y, width, height, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+	}
+
+	RwRect r;
+
+	r.x = 0;
+	r.y = 0;
+	r.w = RsGlobal.maximumWidth;
+	r.h = RsGlobal.maximumHeight;
+
+	RsEventHandler(rsCAMERASIZE, &r);
+
+	return TRUE;
+}
+#endif
+
 /*
  *****************************************************************************
  */
 void _psSelectScreenVM(RwInt32 videoMode)
 {
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::ms_bChangeFailed = false;
+	if (!FrontEndMenuManager.m_bGameNotLoaded)
+	{
+		_psFreeVideoModeList(); // other monitors have other modes
+		CDisplayOptions::ms_bChangeFailed = !ChangeVideoModeInGame(FrontEndMenuManager.m_nPrefsSubsystem, videoMode);
+		return;
+	}
+#endif
+
 	RwTexDictionarySetCurrent( nil );
 	
 	FrontEndMenuManager.UnloadTextures();

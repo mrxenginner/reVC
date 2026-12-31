@@ -23,6 +23,10 @@ public:
 		FILTERING_16X,
 	};
 	enum {
+		FRAMERATE_30,
+		FRAMERATE_UNLIMITED = 8, // after the others, because the ini file has the index
+	};
+	enum {
 		PARTICLES_LOW,
 		PARTICLES_MEDIUM,
 		PARTICLES_HIGH,

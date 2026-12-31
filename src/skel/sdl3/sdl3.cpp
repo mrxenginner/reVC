@@ -446,11 +446,53 @@ RwChar **_psGetVideoModeList()
     return _VMList;
 }
 
+#ifdef DISPLAY_OPTIONS
+void psPostRWinit(void);
+
+// During a game everything that's loaded has to survive, so engine can't be restarted like in _psSetVideoMode
+static RwBool
+ChangeVideoModeInGame(RwInt32 subSystem, RwInt32 videoMode)
+{
+    GcurSel = subSystem;
+    GcurSelVM = videoMode;
+
+    useDefault = TRUE;
+    RwBool changed = psSelectDevice() && rw::Engine::resetDisplay();
+    useDefault = FALSE;
+
+    if (!changed)
+        return FALSE;
+
+    RwRect r;
+
+    r.x = 0;
+    r.y = 0;
+    r.w = RsGlobal.maximumWidth;
+    r.h = RsGlobal.maximumHeight;
+
+    RsEventHandler(rsCAMERASIZE, &r);
+
+    psPostRWinit();
+
+    return TRUE;
+}
+#endif
+
 /*
  *****************************************************************************
  */
 void _psSelectScreenVM(RwInt32 videoMode)
 {
+#ifdef DISPLAY_OPTIONS
+    CDisplayOptions::ms_bChangeFailed = false;
+    if (!FrontEndMenuManager.m_bGameNotLoaded)
+    {
+        _psFreeVideoModeList(); // other monitors have other modes
+        CDisplayOptions::ms_bChangeFailed = !ChangeVideoModeInGame(FrontEndMenuManager.m_nPrefsSubsystem, videoMode);
+        return;
+    }
+#endif
+
     RwTexDictionarySetCurrent( nil );
 
     FrontEndMenuManager.UnloadTextures();

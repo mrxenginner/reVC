@@ -36,13 +36,15 @@ public:
 	static void SetScreenMode(int8 mode);
 	static bool IsBorderless(void) { return ms_nScreenMode == SCREEN_BORDERLESS; }
 	static int8 GetDisplayedScreenMode(void);	// the one picked in the menu
-	static bool CanChangeVideo(void);
+	static bool ms_bChangeFailed;	// last _psSelectScreenVM during a game didn't work, and everything stayed the same
 
 	static int8 GetVSync(void);
 	static void SetVSync(int8 vsync);
 	static uint32 GetFlipFlags(void);
 
 	static bool IsMonitorPending(void);
+	static bool IsMonitorFixed(void);
+	static int32 GetWantedMonitor(void);	// what has been picked, or the only one that works
 	static bool IsRefreshRatePending(void);
 	static void DiscardPending(void);
 	static int32 GetWantedRefreshRate(void);	// what has been picked, or 0 if the picked resolution can't do it
