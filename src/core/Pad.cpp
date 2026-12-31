@@ -877,7 +877,10 @@ CMouseControllerState CMousePointerStateHelper::GetMouseSetUp()
 	}
 #else
 	// It seems there is no way to get number of buttons on mouse, so assign all buttons if we have mouse.
-#if !defined(LIBRW_SDL2)
+#if defined(LIBRW_SDL3)
+	float xpos = 1.0f, ypos;
+	SDL_GetMouseState(&xpos, &ypos);
+#elif !defined(LIBRW_SDL2)
     double xpos = 1.0f, ypos;
 	glfwGetCursorPos(PSGLOBAL(window), &xpos, &ypos);
 #else
@@ -899,6 +902,9 @@ CMouseControllerState CMousePointerStateHelper::GetMouseSetUp()
 #ifdef LIBRW_SDL2
 bool _InputMouseIsRelative(void);
 void _InputConsumeMouseRelative(int *dx, int *dy);
+#elif defined(LIBRW_SDL3)
+bool _InputMouseIsRelative(void);
+void _InputConsumeMouseRelative(float *dx, float *dy);
 #endif
 
 void CPad::UpdateMouse()
@@ -906,24 +912,24 @@ void CPad::UpdateMouse()
 #if defined RW_D3D9 || defined RWLIBS
 	if ( IsForegroundApp() )
 	{
+#ifndef RAW_MOUSE_INPUT
 		if ( PSGLOBAL(mouse) == nil )
 			_InputInitialiseMouse(!FrontEndMenuManager.m_bMenuActive && _InputMouseNeedsExclusive());
+#endif
 
 		DIMOUSESTATE2 state;
 
-		if ( PSGLOBAL(mouse) != nil && SUCCEEDED(_InputGetMouseState(&state)) )
-#ifndef RAW_MOUSE_INPUT
-		{
-			int32 signX = 1;
-#endif
-			int32 signy = 1;
-
-			if ( !FrontEndMenuManager.m_bMenuActive )
 #ifdef RAW_MOUSE_INPUT
 		if ( SUCCEEDED(_InputGetMouseState(&state)) )
 #else
-			{
+		if ( PSGLOBAL(mouse) != nil && SUCCEEDED(_InputGetMouseState(&state)) )
 #endif
+		{
+			int32 signX = 1;
+			int32 signy = 1;
+
+			if ( !FrontEndMenuManager.m_bMenuActive )
+			{
 				if ( MousePointerStateHelper.bInvertVertically )
 					signy = -1;
 				if ( MousePointerStateHelper.bInvertHorizontally )
@@ -955,11 +961,14 @@ void CPad::UpdateMouse()
 #ifdef LIBRW_SDL2
         int xpos = 1, ypos;
         int mouseState = SDL_GetMouseState(&xpos, &ypos);
+#elif defined(LIBRW_SDL3)
+		float xpos = 1.0f, ypos;
+		SDL_MouseButtonFlags mouseState = SDL_GetMouseState(&xpos, &ypos);
 #else
         double xpos = 1.0f, ypos;
 		glfwGetCursorPos(PSGLOBAL(window), &xpos, &ypos);
 #endif
-		#ifdef LIBRW_SDL2
+		#if defined(LIBRW_SDL2) || defined(LIBRW_SDL3)
 		        if (!_InputMouseIsRelative() && xpos == 0)
 		            return;
 		#else
@@ -980,11 +989,15 @@ void CPad::UpdateMouse()
 
 		PCTempMouseControllerState.Clear();
 
-		#ifdef LIBRW_SDL2
+		#if defined(LIBRW_SDL2) || defined(LIBRW_SDL3)
 		        if (_InputMouseIsRelative()) {
 		            // true relative deltas from the motion events; polled positions are
 		            // confined and stall at window/monitor edges
+		            #ifdef LIBRW_SDL3
+		            float dx, dy;
+		            #else
 		            int dx, dy;
+		            #endif
 		            _InputConsumeMouseRelative(&dx, &dy);
 		            PCTempMouseControllerState.x = (float)(signX * dx);
 		            PCTempMouseControllerState.y = (float)(signy * dy);
@@ -994,7 +1007,13 @@ void CPad::UpdateMouse()
 		            PCTempMouseControllerState.x = (float)(signX * (xpos - PSGLOBAL(lastMousePos.x)));
 		            PCTempMouseControllerState.y = (float)(signy * (ypos - PSGLOBAL(lastMousePos.y)));
 		        }
-#ifdef LIBRW_SDL2
+#if defined(LIBRW_SDL3)
+		PCTempMouseControllerState.LMB = !!(mouseState & SDL_BUTTON_LMASK);
+		PCTempMouseControllerState.RMB = !!(mouseState & SDL_BUTTON_RMASK);
+		PCTempMouseControllerState.MMB = !!(mouseState & SDL_BUTTON_MMASK);
+		PCTempMouseControllerState.MXB1 = !!(mouseState & SDL_BUTTON_X1MASK);
+		PCTempMouseControllerState.MXB2 = !!(mouseState & SDL_BUTTON_X2MASK);
+#elif defined(LIBRW_SDL2)
         PCTempMouseControllerState.LMB = !!(mouseState & SDL_BUTTON(1));
         PCTempMouseControllerState.RMB = !!(mouseState & SDL_BUTTON(3));
         PCTempMouseControllerState.MMB = !!(mouseState & SDL_BUTTON(2));

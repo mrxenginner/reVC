@@ -54,7 +54,7 @@ void CControllerConfigManager::MakeControllerActionsBlank()
 
 #ifdef RW_GL3
 int MapIdToButtonId(int mapId) {
-#ifndef LIBRW_SDL2
+#if !defined(LIBRW_SDL2) && !defined(LIBRW_SDL3)
 	switch (mapId) {
 		case GLFW_GAMEPAD_BUTTON_A: // Cross
 			return 2;
@@ -92,6 +92,44 @@ int MapIdToButtonId(int mapId) {
 		default:
 			return 0;
 	}
+#elif defined(LIBRW_SDL3)
+    switch (mapId) {
+        case SDL_GAMEPAD_BUTTON_SOUTH: // Cross
+            return 2;
+        case SDL_GAMEPAD_BUTTON_EAST: // Circle
+            return 1;
+        case SDL_GAMEPAD_BUTTON_WEST: // Square
+            return 3;
+        case SDL_GAMEPAD_BUTTON_NORTH: // Triangle
+            return 4;
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+            return 7;
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+            return 8;
+        case SDL_GAMEPAD_BUTTON_BACK:
+            return 9;
+        case SDL_GAMEPAD_BUTTON_START:
+            return 12;
+        case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+            return 10;
+        case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+            return 11;
+        case SDL_GAMEPAD_BUTTON_DPAD_UP:
+            return 13;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+            return 14;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+            return 15;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+            return 16;
+            // SDL3 sends those as axes, so I added them here manually.
+        case 15: // Left trigger
+            return 5;
+        case 16: // Right trigger
+            return 6;
+        default:
+            return 0;
+    }
 #else
     switch (mapId) {
         case SDL_CONTROLLER_BUTTON_A: // Cross
@@ -2854,7 +2892,9 @@ void CControllerConfigManager::UpdateJoyButtonState(int32 padnumber)
 #elif defined RW_GL3
 	if (m_NewState.isGamepad) {
 		for (int32 i = 0; i < MAX_BUTTONS; i++) {
-#ifndef LIBRW_SDL2
+#if defined(LIBRW_SDL3)
+			if (i == SDL_GAMEPAD_BUTTON_GUIDE || i > 16) // rest are paddles and the like
+#elif !defined(LIBRW_SDL2)
 			if (i == GLFW_GAMEPAD_BUTTON_GUIDE)
 #else
             if (i == SDL_CONTROLLER_BUTTON_GUIDE)
