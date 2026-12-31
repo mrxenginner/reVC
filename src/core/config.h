@@ -400,7 +400,10 @@ enum Config {
 #				define DISPLAY_OPTIONS // borderless window, monitor, refresh rate and half vsync. needs TABBED_SETTINGS_MENU
 #				if defined(RW_D3D11) && defined(RENDER_SCALE)
 #					define HDR_OUTPUT // HDR10 screens. needs DISPLAY_OPTIONS, RENDER_SCALE and the D3D11 version of librw
-#					define MOTION_VECTORS // for upscalers, only seen in the debug menu so far. needs RENDER_SCALE and the D3D11 version of librw
+#					define MOTION_VECTORS // for upscalers, can be seen in the debug menu. needs RENDER_SCALE and the D3D11 version of librw
+#					ifdef RW_D3D12
+#						define FSR_UPSCALING // FSR 3.1 and FSR 4. needs MOTION_VECTORS, the D3D12 version of librw and AMD's files, see vendor/fidelityfx
+#					endif
 #				endif
 #			endif
 #		endif

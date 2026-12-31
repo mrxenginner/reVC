@@ -1398,7 +1398,7 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 						if (option.m_CFOSelect->displayedValue >= option.m_CFOSelect->numRightTexts || option.m_CFOSelect->displayedValue < 0)
 							option.m_CFOSelect->displayedValue = 0;
 
-						rightText = GetMenuText(option.m_CFOSelect->rightTexts[option.m_CFOSelect->displayedValue]);
+						rightText = GetMenuText(option.m_CFOSelect->rightTexts[option.m_CFOSelect->GetUsedValue(option.m_CFOSelect->displayedValue)]);
 
 					} else if (option.m_Action == MENUACTION_CFO_DYNAMIC) {
 						if (option.m_CFODynamic->drawFunc) {
@@ -5109,11 +5109,8 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
 					if (option.m_CFOSelect->disableIfGameLoaded && !m_bGameNotLoaded)
 							break;
 
-					if (!option.m_CFOSelect->onlyApplyOnEnter) {
-						option.m_CFOSelect->displayedValue++;
-						if (option.m_CFOSelect->displayedValue >= option.m_CFOSelect->numRightTexts || option.m_CFOSelect->displayedValue < 0)
-							option.m_CFOSelect->displayedValue = 0;
-					}
+					if (!option.m_CFOSelect->onlyApplyOnEnter)
+						option.m_CFOSelect->ChangeDisplayedValue(1);
 					int8 oldValue = *(int8*)option.m_CFO->value;
 
 					*(int8*)option.m_CFO->value = option.m_CFOSelect->lastSavedValue = option.m_CFOSelect->displayedValue;
@@ -5275,15 +5272,7 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
 					if (option.m_CFOSelect->disableIfGameLoaded && !m_bGameNotLoaded)
 						break;
 					
-					if (changeAmount > 0) {
-						option.m_CFOSelect->displayedValue++;
-						if (option.m_CFOSelect->displayedValue >= option.m_CFOSelect->numRightTexts)
-							option.m_CFOSelect->displayedValue = 0;
-					} else {
-						option.m_CFOSelect->displayedValue--;
-						if (option.m_CFOSelect->displayedValue < 0)
-							option.m_CFOSelect->displayedValue = option.m_CFOSelect->numRightTexts - 1;
-					}
+					option.m_CFOSelect->ChangeDisplayedValue(changeAmount > 0 ? 1 : -1);
 					if (!option.m_CFOSelect->onlyApplyOnEnter) {
 						int8 oldValue = *(int8*)option.m_CFO->value;
 

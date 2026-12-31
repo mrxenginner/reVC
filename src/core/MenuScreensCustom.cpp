@@ -160,7 +160,7 @@
 #ifdef RENDER_SCALE
 	#define RENDERSCALE_SELECTORS \
 		MENUACTION_CFO_SELECT, "FEM_RSC", { new CCFOSelect(&CRenderScale::ms_nScale, "Graphics", "RenderScale", renderScales, ARRAY_SIZE(renderScales), false) }, 0, 0, MENUALIGN_LEFT, \
-		MENUACTION_CFO_SELECT, "FEM_UPS", { new CCFOSelect(&CRenderScale::ms_nUpscaling, "Graphics", "Upscaling", upscalings, ARRAY_SIZE(upscalings), false) }, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CFO_SELECT, "FEM_UPS", { new CCFOSelect(&CRenderScale::ms_nUpscaling, "Graphics", "Upscaling", upscalings, ARRAY_SIZE(upscalings), false, nil, false, CRenderScale::GetUsedUpscaling) }, 0, 0, MENUALIGN_LEFT,
 #else
 	#define RENDERSCALE_SELECTORS
 #endif
@@ -508,7 +508,12 @@ void ControllerTypeAfterChange(int8 before, int8 after)
 
 #ifdef RENDER_SCALE
 const char *renderScales[] = { "FEV_S50", "FEV_S59", "FEV_S67", "FEV_S77", "FEV_S10", "FEV_S12", "FEV_S15", "FEV_S20" };
-const char *upscalings[] = { "FEV_BIL", "FEV_FSR" };
+const char *upscalings[] = {
+	"FEV_BIL", "FEV_FSR",
+#ifdef FSR_UPSCALING
+	"FEV_FS3", "FEV_FS4",
+#endif
+};
 #endif
 
 #ifdef EXTRA_SETTINGS

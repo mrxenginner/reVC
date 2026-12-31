@@ -452,9 +452,10 @@ struct CCFOSelect : CCFO
 	int8 lastSavedValue; // only if onlyApplyOnEnter enabled
 	ChangeFunc changeFunc;
 	bool disableIfGameLoaded;
+	int8 (*usedValueFunc)(int8 value); // if some values can't be used. Returns what's used instead, or the same
 
-	CCFOSelect() {};
-	CCFOSelect(int8* value, const char* saveCat, const char* save, const char** rightTexts, int8 numRightTexts, bool onlyApplyOnEnter, ChangeFunc changeFunc = nil, bool disableIfGameLoaded = false){
+	CCFOSelect() { usedValueFunc = nil; };
+	CCFOSelect(int8* value, const char* saveCat, const char* save, const char** rightTexts, int8 numRightTexts, bool onlyApplyOnEnter, ChangeFunc changeFunc = nil, bool disableIfGameLoaded = false, int8 (*usedValueFunc)(int8 value) = nil){
 		this->value = value;
 		if (value)
 			this->lastSavedValue = this->displayedValue = *value;
@@ -466,6 +467,20 @@ struct CCFOSelect : CCFO
 		this->onlyApplyOnEnter = onlyApplyOnEnter;
 		this->changeFunc = changeFunc;
 		this->disableIfGameLoaded = disableIfGameLoaded;
+		this->usedValueFunc = usedValueFunc;
+	}
+
+	int8 GetUsedValue(int8 value) { return usedValueFunc ? usedValueFunc(value) : value; }
+
+	void ChangeDisplayedValue(int8 change) {
+		displayedValue = GetUsedValue(displayedValue);
+		do {
+			displayedValue += change;
+			if (displayedValue >= numRightTexts)
+				displayedValue = 0;
+			else if (displayedValue < 0)
+				displayedValue = numRightTexts - 1;
+		} while (GetUsedValue(displayedValue) != displayedValue);
 	}
 };
 

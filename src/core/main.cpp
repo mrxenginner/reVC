@@ -1351,6 +1351,9 @@ if(gbRenderFadingInEntities)
 	CAntennas::Render();
 	CSpecialFX::Render();
 	CRopes::Render();
+#ifdef RENDER_SCALE
+	CRenderScale::BeforeLights();
+#endif
 	CCoronas::Render();
 	CParticle::Render();
 	CPacManPickups::Render();
@@ -1424,6 +1427,9 @@ RenderEffects(void)
 	CSkidmarks::Render();
 	CAntennas::Render();
 	CRubbish::Render();
+#ifdef RENDER_SCALE
+	CRenderScale::BeforeLights();
+#endif
 	CCoronas::Render();
 	CParticle::Render();
 	CPacManPickups::Render();

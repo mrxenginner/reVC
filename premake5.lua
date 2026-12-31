@@ -311,6 +311,7 @@ workspace "reVC"
 
 	filter { "platforms:*librw_d3d12*" }
 		defines { "RW_D3D9", "RW_D3D11", "RW_D3D12" }
+		includedirs { "vendor/fidelityfx/api/include", "vendor/fidelityfx/upscalers/include" }
 		if(not _OPTIONS["with-librw"]) then
 			libdirs { path.join(Librw, "lib/win-%{getarch(cfg.architecture)}-d3d12/%{cfg.buildcfg}") }
 		end

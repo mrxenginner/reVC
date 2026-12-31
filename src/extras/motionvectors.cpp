@@ -4,8 +4,9 @@
 
 #include "main.h"
 #include "motionvectors.h"
+#include "renderscale.h"
 
-#define JITTER_PHASES 16
+#define JITTER_PHASES 16	// without an upscaler
 #define CUT_DISTANCE 10.0f	// 300 m/s at 30 fps
 #define CUT_ANGLE 0.5f		// cosine, 60 degrees
 
@@ -22,7 +23,7 @@ float CMotionVectors::ms_afJitter[2] = { 0.0f, 0.0f };
 bool
 CMotionVectors::IsNeeded(void)
 {
-	return ms_nView != VIEW_OFF || ms_bJitter;
+	return ms_nView != VIEW_OFF || ms_bJitter || CRenderScale::GetNumJitterPhases() > 0;
 }
 
 // Halton sequence, fills the pixel evenly
@@ -63,8 +64,11 @@ CMotionVectors::Begin(RwCamera *cam)
 	ms_bUsed = true;
 
 	ms_afJitter[0] = ms_afJitter[1] = 0.0f;
-	if (ms_bJitter) {
-		uint32 i = ms_nFrame++ % JITTER_PHASES + 1;
+	int32 phases = CRenderScale::GetNumJitterPhases();
+	if (phases == 0 && ms_bJitter)
+		phases = JITTER_PHASES;
+	if (phases > 0) {
+		uint32 i = ms_nFrame++ % phases + 1;
 		ms_afJitter[0] = GetHalton(i, 2) - 0.5f;
 		ms_afJitter[1] = GetHalton(i, 3) - 0.5f;
 	}

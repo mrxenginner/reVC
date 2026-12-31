@@ -4,7 +4,7 @@
 
 // How far everything in the picture has moved since the last frame, for upscalers and anti-aliasing
 // that use more than one frame. librw does the work, this decides when.
-// Nothing uses them yet but the debug menu. Without that nothing is made and no memory is used.
+// Without FSR 3.1 or 4 and the views of the debug menu nothing is made and no memory is used.
 
 class CMotionVectors
 {

@@ -1277,7 +1277,7 @@ extern bool gbRenderWorld2;
 
 #ifdef MOTION_VECTORS
 		static const char *motionviews[] = { "Off", "Motion", "Depth", "Error" };
-		e = DebugMenuAddVar("Render", "Motion vectors (needs MSAA off)", &CMotionVectors::ms_nView, nil,
+		e = DebugMenuAddVar("Render", "Motion vectors (needs FSR 3/4 or MSAA off)", &CMotionVectors::ms_nView, nil,
 			1, CMotionVectors::VIEW_OFF, CMotionVectors::NUM_VIEWS-1, motionviews);
 		DebugMenuEntrySetWrap(e, true);
 		DebugMenuAddVarBool8("Render", "Camera jitter (needs MSAA off)", &CMotionVectors::ms_bJitter, nil);

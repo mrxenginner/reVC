@@ -8,6 +8,7 @@
 #include "postprocessing.h"
 #include "renderscale.h"
 #include "hdr.h"
+#include "fsr.h"
 
 #ifdef RW_D3D9
 namespace rwdevice = rw::d3d;
@@ -24,6 +25,9 @@ bool CRenderScale::ms_bActive = false;
 bool CRenderScale::ms_bDidFXAA = false;
 bool CRenderScale::ms_bOpened = false;
 RwRaster *CRenderScale::ms_pRaster = nil;
+#ifdef FSR_UPSCALING
+bool CRenderScale::ms_bFSR = false;
+#endif
 
 // Same order as renderScales in MenuScreensCustom.cpp. The ones below 100 are the quality modes of FSR
 static const int32 aScales[CRenderScale::NUM_SCALES] = { 50, 59, 67, 77, 100, 125, 150, 200 };
@@ -44,6 +48,18 @@ CRenderScale::GetDefault(const void *setting, float &value)
 	else
 		return false;
 	return true;
+}
+
+int8
+CRenderScale::GetUsedUpscaling(int8 upscaling)
+{
+#ifdef FSR_UPSCALING
+	if (upscaling == UPSCALING_FSR4 && !CFSR::IsAvailable(CFSR::VERSION_4))
+		upscaling = UPSCALING_FSR3;
+	if (upscaling == UPSCALING_FSR3 && !CFSR::IsAvailable(CFSR::VERSION_3))
+		upscaling = UPSCALING_FSR1;
+#endif
+	return upscaling;
 }
 
 void
@@ -87,6 +103,9 @@ CRenderScale::Close(void)
 {
 	Cancel(Scene.camera); // window can be resized in the middle of a frame
 	CloseRaster();
+#ifdef FSR_UPSCALING
+	CFSR::Close();
+#endif
 	CPostProcessing::DestroyShader(easuShader);
 	CPostProcessing::DestroyShader(rcasShader);
 	ms_bOpened = false;
@@ -117,16 +136,37 @@ CRenderScale::Begin(RwCamera *cam)
 	int32 scale = aScales[ms_nScale];
 	int32 width = RwRasterGetWidth(RwCameraGetRaster(cam)) * scale / 100;
 	int32 height = RwRasterGetHeight(RwCameraGetRaster(cam)) * scale / 100;
-	if (scale == 100 || width < 1 || height < 1) {
+	bool needed = scale != 100;
+	bool multisampled = true;
+#ifdef FSR_UPSCALING
+	int8 upscaling = GetUsedUpscaling(ms_nUpscaling);
+	ms_bFSR = (upscaling == UPSCALING_FSR3 || upscaling == UPSCALING_FSR4) && scale <= 100 && width > 0 && height > 0 &&
+		CFSR::Open(upscaling == UPSCALING_FSR4 ? CFSR::VERSION_4 : CFSR::VERSION_3, width, height,
+			RwRasterGetWidth(RwCameraGetRaster(cam)), RwRasterGetHeight(RwCameraGetRaster(cam)));
+	if (ms_bFSR) {
+		needed = true; // at 100% it's only for smooth edges
+		multisampled = false;
+	} else if (scale > 100 || upscaling < UPSCALING_FSR3)
+		CFSR::Close();
+#endif
+	if (!needed || width < 1 || height < 1) {
 		CloseRaster();
 		nFailedWidth = nFailedHeight = 0;
 		return;
 	}
-	if (width == nFailedWidth && height == nFailedHeight)
+	if (width == nFailedWidth && height == nFailedHeight) {
+#ifdef FSR_UPSCALING
+		ms_bFSR = false;
+#endif
 		return;
+	}
 
 	// The buffer first, because it knows the limits of the graphics card
+#ifdef MOTION_VECTORS
+	ms_bActive = rwdevice::beginSceneBuffer(cam, width, height, multisampled);
+#else
 	ms_bActive = rwdevice::beginSceneBuffer(cam, width, height);
+#endif
 	if (ms_bActive && !OpenRaster(width, height))
 		Cancel(cam);
 	if (!ms_bActive) {
@@ -135,6 +175,30 @@ CRenderScale::Begin(RwCamera *cam)
 		nFailedWidth = width;
 		nFailedHeight = height;
 	}
+#ifdef FSR_UPSCALING
+	ms_bFSR = ms_bFSR && ms_bActive;
+	if (ms_bFSR)
+		rw::d3d::setMipBias(CFSR::GetMipBias());
+#endif
+}
+
+int32
+CRenderScale::GetNumJitterPhases(void)
+{
+#ifdef FSR_UPSCALING
+	if (ms_bFSR)
+		return CFSR::GetNumJitterPhases();
+#endif
+	return 0;
+}
+
+void
+CRenderScale::BeforeLights(void)
+{
+#ifdef FSR_UPSCALING
+	if (ms_bFSR)
+		CFSR::CopyOpaque();
+#endif
 }
 
 void
@@ -143,6 +207,11 @@ CRenderScale::Cancel(RwCamera *cam)
 	if (ms_bActive)
 		rwdevice::endSceneBuffer(cam);
 	ms_bActive = false;
+#ifdef FSR_UPSCALING
+	if (ms_bFSR)
+		rw::d3d::setMipBias(0.0f);
+	ms_bFSR = false;
+#endif
 }
 
 void
@@ -162,6 +231,17 @@ CRenderScale::End(RwCamera *cam)
 	CPostProcessing::SetRenderStates();
 
 	bool copied = rwdevice::copySceneBuffer(ms_pRaster);
+	RwRaster *picture = ms_pRaster;
+#ifdef FSR_UPSCALING
+	if (copied && ms_bFSR) {
+		RwRaster *upscaled = CFSR::Render(cam, ms_pRaster);
+		if (upscaled) {
+			picture = upscaled;
+			upscale = false;
+			ms_bDidFXAA = true; // it has smooth edges already
+		}
+	}
+#endif
 	if (copied && upscale && CPostProcessing::ms_bFXAA) {
 		// Works best on the pixels that were drawn, and FSR would sharpen the jagged edges
 		CPostProcessing::RenderFXAA(cam, ms_pRaster);
@@ -177,7 +257,7 @@ CRenderScale::End(RwCamera *cam)
 		RwRGBA black = { 0, 0, 0, 255 };
 		RwCameraClear(cam, &black, rwCAMERACLEARZ);
 
-		bool fsr = upscale && ms_nUpscaling == UPSCALING_FSR1;
+		bool fsr = upscale && ms_nUpscaling >= UPSCALING_FSR1; // also when the newer ones don't work
 		if (fsr && !ms_bOpened)
 			Open();
 		if (fsr && easuShader && rcasShader) {
@@ -195,7 +275,7 @@ CRenderScale::End(RwCamera *cam)
 #ifdef HDR_OUTPUT
 			shader = CHDR::GetCopyShader();
 #endif
-			CPostProcessing::DrawRaster(cam, shader, ms_pRaster, screenWidth, screenHeight, HALFPX, consts, 1);
+			CPostProcessing::DrawRaster(cam, shader, picture, screenWidth, screenHeight, HALFPX, consts, 1);
 		}
 	}
 

@@ -13,6 +13,7 @@ env:
   SDL3_BASE: "SDL3-3.4.2"
   SDL3_FILE: "SDL3-devel-3.4.2-VC.zip"
   SDL3_URL: "https://github.com/libsdl-org/SDL/releases/download/release-3.4.2/SDL3-devel-3.4.2-VC.zip"
+  FSR_URL: "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX/signedbin"
 jobs:
   build:
     runs-on: windows-latest
@@ -60,6 +61,19 @@ jobs:
       run: |
         mv ./vendor/mpg123/dist/Win64/libmpg123-0.dll ./gamefiles/
         mv ./vendor/openal-soft/dist/Win64/OpenAL32.dll ./gamefiles/
+    - if: contains(matrix.platform, 'd3d12')
+      name: Add FSR to gamefiles
+      run: |
+        $files = @{
+          "amd_fidelityfx_loader_dx12.dll" = "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"
+          "amd_fidelityfx_upscaler_dx12.dll" = "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"
+        }
+        foreach ($file in $files.Keys) {
+          Invoke-WebRequest -Uri "${{env.FSR_URL}}/$file" -OutFile "./gamefiles/$file" -MaximumRetryCount 3 -RetryIntervalSec 5
+          if ((Get-FileHash "./gamefiles/$file" -Algorithm SHA256).Hash -ne $files[$file]) { throw "$file isn't the expected file" }
+        }
+        cp ./vendor/fidelityfx/LICENSE.md ./gamefiles/amd_fidelityfx_LICENSE.md
+        cp ./vendor/fidelityfx/3RDPARTYNOTICE.md ./gamefiles/amd_fidelityfx_3RDPARTYNOTICE.md
     - name: Upload artifact to actions
       uses: actions/upload-artifact@v4
       with:

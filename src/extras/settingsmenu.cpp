@@ -137,6 +137,10 @@ static SettingsText aTexts[] = {
 	{ "FEV_S20", "200%" },
 	{ "FEV_BIL", "BILINEAR" },
 	{ "FEV_FSR", "FSR 1" },
+#ifdef FSR_UPSCALING
+	{ "FEV_FS3", "FSR 3.1" },
+	{ "FEV_FS4", "FSR 4" },
+#endif
 #endif
 #ifdef DISPLAY_OPTIONS
 	{ "FEM_RFR", "REFRESH RATE" },
@@ -249,7 +253,11 @@ static const SettingsDescription aDescriptions[] = {
 #endif
 #ifdef RENDER_SCALE
 	{ "FEM_RSC", SETTING_LIVE, COST_HIGH, COST_NONE, COST_MEDIUM, "Resolution of the world, not of the HUD. Lower is faster, above 100% is smoother." },
+#ifdef FSR_UPSCALING
+	{ "FEM_UPS", SETTING_LIVE, COST_MEDIUM, COST_LOW, COST_MEDIUM, "Fills the screen below 100%. FSR 3.1 and 4 look best, also at 100%, and replace MSAA and FXAA." },
+#else
 	{ "FEM_UPS", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Fills the screen when render scale is below 100%. FSR 1 is sharper than bilinear." },
+#endif
 #endif
 	{ "FED_WIS", SETTING_LIVE, COST_LOW, COST_LOW, COST_NONE, "Shape of the picture. Auto follows the resolution." },
 #ifdef DISPLAY_OPTIONS
