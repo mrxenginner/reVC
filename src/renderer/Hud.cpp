@@ -1873,6 +1873,35 @@ void CHud::SetBigMessage(wchar *message, uint16 style)
 	m_BigMessage[style][i] = 0;
 }
 
+#ifdef GTAIV_PAD_SETUP
+// Texts about centering the camera use the action for answering the phone, that's the same button in the other setups
+static void
+FixCenterCameraAction(wchar *text, wchar *message)
+{
+	if (!CPad::GetPad(0)->IsUsingGTAIVSetup() ||
+		message != TheText.Get("HELP50") && message != TheText.Get("HELP51") && message != TheText.Get("HELP52"))
+		return;
+
+	static wchar phone[32], center[40], rest[HELP_MSG_LENGTH];
+	AsciiToUnicode("~PED_ANSWER_PHONE~", phone);
+	AsciiToUnicode("~PED_CENTER_CAMERA_BEHIND_PLAYER~", center);
+	int32 phoneLength = CMessages::GetWideStringLength(phone);
+	int32 centerLength = CMessages::GetWideStringLength(center);
+	int32 length = CMessages::GetWideStringLength(text);
+	if (length + centerLength - phoneLength >= HELP_MSG_LENGTH)
+		return;
+
+	for (int32 i = 0; i + phoneLength <= length; i++) {
+		if (CMessages::WideStringCompare(&text[i], phone, phoneLength)) {
+			CMessages::WideStringCopy(rest, &text[i + phoneLength], HELP_MSG_LENGTH);
+			CMessages::WideStringCopy(&text[i], center, HELP_MSG_LENGTH - i);
+			CMessages::WideStringCopy(&text[i + centerLength], rest, HELP_MSG_LENGTH - i - centerLength);
+			return;
+		}
+	}
+}
+#endif
+
 void CHud::SetHelpMessage(wchar *message, bool quick, bool displayForever)
 {
 	if (!CReplay::IsPlayingBack()) {
@@ -1887,6 +1916,10 @@ void CHud::SetHelpMessage(wchar *message, bool quick, bool displayForever)
 		}
 
 		CMessages::WideStringCopy(m_HelpMessage, message, HELP_MSG_LENGTH);
+#ifdef GTAIV_PAD_SETUP
+		if (message)
+			FixCenterCameraAction(m_HelpMessage, message);
+#endif
 		CMessages::InsertPlayerControlKeysInString(m_HelpMessage);
 		if (m_HelpMessageState == 0 || !CMessages::WideStringCompare(m_HelpMessage, m_HelpMessageToPrint, HELP_MSG_LENGTH)) {
 			for (int i = 0; i < HELP_MSG_LENGTH; i++) {

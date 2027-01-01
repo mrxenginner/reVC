@@ -337,6 +337,9 @@ CMenuManager::ThingsToDoBeforeLeavingPage()
 		if (m_nPrefsAudio3DProviderIndex != NO_AUDIO_PROVIDER)
 			m_nPrefsAudio3DProviderIndex = DMAudio.GetCurrent3DProviderIndex();
 
+#ifdef FIX_BUGS
+		FinishRadioChange();
+#endif
 		DMAudio.StopFrontEndTrack();
 		OutputDebugString("FRONTEND AUDIO TRACK STOPPED");
 
@@ -403,6 +406,9 @@ CMenuManager::ThingsToDoBeforeLeavingPage()
 			if (m_nPrefsAudio3DProviderIndex != NO_AUDIO_PROVIDER)
 				m_nPrefsAudio3DProviderIndex = DMAudio.GetCurrent3DProviderIndex();
 
+#ifdef FIX_BUGS
+			FinishRadioChange();
+#endif
 			DMAudio.StopFrontEndTrack();
 			OutputDebugString("FRONTEND AUDIO TRACK STOPPED");
 			break;
@@ -810,6 +816,13 @@ CMenuManager::DisplayHelperText(char *text)
 	if (m_nMenuFadeAlpha != 255)
 		return;
 
+#ifdef MENU_BUTTON_HINTS
+	// Those are only about keyboard and mouse, DrawButtonHints has the ones for controller
+	if (CPad::IsAffectedByController &&
+		(text ? strcmp(text, "FEH_MPH") == 0 || strcmp(text, "FET_CIG") == 0 : m_nCurrScreen == MENUPAGE_STATS && m_nHelperTextMsgId == 0))
+		return;
+#endif
+
 	// there was a unused static bool
 	static uint32 LastFlash = 0;
 	int32 alpha = 255;
@@ -900,6 +913,167 @@ CMenuManager::DisplayHelperText(char *text)
 			break;
 	}
 }
+
+#ifdef MENU_BUTTON_HINTS
+// Two icons need something between them, otherwise only the last one is drawn
+static void
+AddButtonHint(wchar *line, const char *icons, const char *xbox, const char *playStation, const char *nintendoSwitch, const char *key)
+{
+	const char *button;
+#ifdef BUTTON_ICONS
+	if (CFont::ButtonsSlot != -1)
+		button = icons;
+	else
+#endif
+#ifdef GAMEPAD_MENU
+	switch (FrontEndMenuManager.m_PrefsControllerType) {
+	case CMenuManager::CONTROLLER_DUALSHOCK2:
+	case CMenuManager::CONTROLLER_DUALSHOCK3:
+	case CMenuManager::CONTROLLER_DUALSHOCK4:
+		button = playStation;
+		break;
+	case CMenuManager::CONTROLLER_NINTENDO_SWITCH:
+		button = nintendoSwitch;
+		break;
+	default:
+		button = xbox;
+		break;
+	}
+#else
+		button = xbox;
+#endif
+
+	static wchar temp[32];
+	if (line[0] != '\0') {
+		AsciiToUnicode("    ", temp);
+		UnicodeStrcat(line, temp);
+	}
+	AsciiToUnicode(button, temp);
+	UnicodeStrcat(line, temp);
+	AsciiToUnicode(" ", temp);
+	UnicodeStrcat(line, temp);
+	UnicodeStrcat(line, GetMenuText(key));
+}
+
+#define ADD_SELECT_HINT(key) AddButtonHint(line, "~X~", "A", "CROSS", "B", key)
+#if defined(TRIANGLE_BACK_BUTTON)
+#define ADD_BACK_HINT(key) AddButtonHint(line, "~T~", "Y", "TRIANGLE", "X", key)
+#elif defined(CIRCLE_BACK_BUTTON)
+#define ADD_BACK_HINT(key) AddButtonHint(line, "~O~", "B", "CIRCLE", "A", key)
+#else
+#define ADD_BACK_HINT(key) AddButtonHint(line, "~Q~", "X", "SQUARE", "Y", key)
+#endif
+
+// Only the buttons that do something on current page
+void
+CMenuManager::DrawButtonHints()
+{
+	if (!CPad::IsAffectedByController || m_firstStartCounter != 255)
+		return;
+
+	static wchar line[256];
+	line[0] = '\0';
+
+	int action = aScreens[m_nCurrScreen].m_aEntries[m_nCurrOption].m_Action;
+	const char *selectText = "FEI_SEL";
+	const char *backText = "FEDS_TB";
+
+	switch (m_nCurrScreen) {
+		case MENUPAGE_LOADING_IN_PROGRESS:
+		case MENUPAGE_DELETING_IN_PROGRESS:
+		case MENUPAGE_SAVING_IN_PROGRESS:
+		case MENUPAGE_OUTRO:
+			return;
+		case MENUPAGE_START_MENU:
+			backText = nil;
+			break;
+		case MENUPAGE_PAUSE_MENU:
+			backText = "FEI_RES";
+			break;
+		case MENUPAGE_NEW_GAME_RELOAD:
+		case MENUPAGE_LOAD_SLOT_CONFIRM:
+		case MENUPAGE_DELETE_SLOT_CONFIRM:
+		case MENUPAGE_SAVE_OVERWRITE_CONFIRM:
+		case MENUPAGE_CHOOSE_SAVE_SLOT:
+		case MENUPAGE_SAVE_CHEAT_WARNING:
+		case MENUPAGE_EXIT:
+#ifdef MISSION_REPLAY
+		case MENUPAGE_MISSION_RETRY:
+#endif
+			backText = "FES_CAN";
+			break;
+		case MENUPAGE_STATS:
+			AddButtonHint(line, "~U~ ~D~", "UP, DOWN", "UP, DOWN", "UP, DOWN", "FEI_SCR");
+			selectText = nil;
+			break;
+		case MENUPAGE_BRIEFS:
+			selectText = nil;
+			break;
+		case MENUPAGE_MAP:
+#if defined(MAP_ENHANCEMENTS) && defined(TABBED_SETTINGS_MENU) // has the text
+			ADD_SELECT_HINT("FEI_MRK");
+#endif
+			AddButtonHint(line, "~J~ ~V~", "RB, RT", "R1, R2", "R, ZR", "FEI_ZOO");
+			selectText = nil;
+			break;
+	}
+
+	if (m_bWaitingForNewKeyBind) {
+		selectText = nil;
+		backText = "FES_CAN";
+	}
+
+	// Sliders only react to left and right
+	if (!hasNativeList(m_nCurrScreen)) {
+		switch (action) {
+			case MENUACTION_BRIGHTNESS:
+			case MENUACTION_MUSICVOLUME:
+			case MENUACTION_SFXVOLUME:
+			case MENUACTION_MP3VOLUMEBOOST:
+			case MENUACTION_DRAWDIST:
+			case MENUACTION_MOUSESENS:
+#ifdef CUSTOM_FRONTEND_OPTIONS
+			case MENUACTION_CFO_SLIDER:
+#endif
+				selectText = nil;
+				break;
+		}
+	}
+
+#ifdef TABBED_SETTINGS_MENU
+	if (CSettingsMenu::IsConfirmingVideo()) {
+		selectText = "FEI_SEL";
+		backText = "FET_RVT";
+	} else if (CSettingsMenu::IsTab(m_nCurrScreen)) {
+		AddButtonHint(line, "~K~ ~J~", "LB, RB", "L1, R1", "L, R", "FEI_TAB");
+		if (CSettingsMenu::IsStagedOption(m_nCurrScreen, m_nCurrOption))
+			selectText = CSettingsMenu::HasPendingChanges() ? "FET_APP" : nil;
+	}
+#endif
+
+	if (selectText)
+		ADD_SELECT_HINT(selectText);
+	if (backText)
+		ADD_BACK_HINT(backText);
+
+	CFont::SetBackgroundOff();
+	CFont::SetPropOn();
+	CFont::SetCentreOff();
+	CFont::SetRightJustifyOff();
+	CFont::SetJustifyOff();
+	CFont::SetWrapx(SCREEN_WIDTH);
+	CFont::SetFontStyle(FONT_LOCALE(FONT_STANDARD));
+	CFont::SetScale(SCREEN_SCALE_X(SMALLTEXT_X_SCALE), SCREEN_SCALE_Y(SMALLTEXT_Y_SCALE));
+	CFont::SetDropShadowPosition(1);
+	CFont::SetDropColor(CRGBA(0, 0, 0, 255));
+	CFont::SetColor(CRGBA(255, 255, 255, 255));
+	CFont::PrintString(SCREEN_STRETCH_X(HELPER_TEXT_RIGHT_MARGIN), SCREEN_SCALE_FROM_BOTTOM(HELPER_TEXT_BOTTOM_MARGIN + 4.0f), line);
+	CFont::DrawFonts();
+}
+
+#undef ADD_SELECT_HINT
+#undef ADD_BACK_HINT
+#endif
 
 int
 CMenuManager::DisplaySlider(float x, float y, float mostLeftBarSize, float mostRightBarSize, float rectSize, float progress, float spacing) 
@@ -2597,6 +2771,9 @@ CMenuManager::DrawBackground(bool transitionCall)
 #ifdef TABBED_SETTINGS_MENU
 	CSettingsMenu::DrawVideoConfirm();
 #endif
+#ifdef MENU_BUTTON_HINTS
+	DrawButtonHints();
+#endif
 
 	if (m_bShowMouse) {
 		CRect mouse(0.0f, 0.0f, MENU_X(35.0f), MENU_Y(35.0f));
@@ -3940,6 +4117,21 @@ CMenuManager::ExportStats()
 	CFileMgr::SetDir("");
 }
 
+static bool radioChangeRequested = false;
+
+// Page is left while the icons are still moving: keep the station, but don't start its preview after the page is gone
+void
+CMenuManager::FinishRadioChange(void)
+{
+	if (m_ScrollRadioBy == 0 && !radioChangeRequested)
+		return;
+
+	m_ScrollRadioBy = 0;
+	radioChangeRequested = false;
+	m_LeftMostRadioX = MENU_X_LEFT_ALIGNED(MENURADIO_ICON_FIRST_X - MENURADIO_ICON_SIZE);
+	DMAudio.SetRadioInCar(m_PrefsRadioStation);
+}
+
 // Original name is unknown
 void
 CMenuManager::PrintRadioSelector(void)
@@ -4066,7 +4258,6 @@ CMenuManager::PrintRadioSelector(void)
 	}
 #endif
 
-	static bool radioChangeRequested = false;
 	static uint32 lastScrollCheck = 0;
 	if (CTimer::GetTimeInMillisecondsPauseMode() - lastScrollCheck > 17) {
 		if (m_ScrollRadioBy == 1) {
@@ -4277,6 +4468,10 @@ CMenuManager::ProcessList(bool &optionSelected, bool &goBack)
 
 	if (CPad::GetPad(0)->GetEscapeJustDown() || CPad::GetPad(0)->GetBackJustDown()) {
 		m_bShowMouse = false;
+#ifdef FIX_BUGS
+		// Otherwise the page would be left while still waiting for a key
+		if (!optionSelected && !m_bWaitingForNewKeyBind)
+#endif
 		goBack = true;
 	}
 
@@ -4469,12 +4664,22 @@ CMenuManager::UserInput(void)
 		}
 
 		if ((m_nCurrOption == 0) && (m_nCurrScreen == MENUPAGE_PAUSE_MENU)) {
+#ifdef GTA_PC_CONTROLS
+			// Cross may be still down from sprinting, and letting it go shouldn't resume.
+			// Game doesn't see the press that closes the menu, see IgnoreMenuButtons in Pad.cpp
+			if (CPad::GetPad(0)->GetEnterJustUp() || CPad::GetPad(0)->GetCrossJustDown()) {
+#else
 			if (CPad::GetPad(0)->GetEnterJustUp() || CPad::GetPad(0)->GetCrossJustUp()) {
+#endif
 				m_bShowMouse = false;
 				optionSelected = true;
 			}
 		} else {
-			if (CPad::GetPad(0)->GetEnterJustDown() || CPad::GetPad(0)->GetCrossJustDown()) {
+			if (CPad::GetPad(0)->GetEnterJustDown() || CPad::GetPad(0)->GetCrossJustDown()
+#ifdef MAP_ENHANCEMENTS
+				&& m_nCurrScreen != MENUPAGE_MAP // places the marker there
+#endif
+				) {
 				m_bShowMouse = false;
 				optionSelected = true;
 			}
@@ -4565,6 +4770,9 @@ CMenuManager::UserInput(void)
 			if (m_nCurrScreen != MENUPAGE_START_MENU && m_nCurrScreen != MENUPAGE_PAUSE_MENU && m_nCurrScreen != MENUPAGE_CHOOSE_SAVE_SLOT
 				&& m_nCurrScreen != MENUPAGE_SAVE_CHEAT_WARNING && m_nCurrScreen != MENUPAGE_SAVING_IN_PROGRESS
 				&& m_nCurrScreen != MENUPAGE_DELETING_IN_PROGRESS && m_nCurrScreen != MENUPAGE_OUTRO
+#ifdef FIX_BUGS
+				&& m_nCurrScreen != MENUPAGE_LOADING_IN_PROGRESS
+#endif
 #ifdef MISSION_REPLAY
 				&& m_nCurrScreen != MENUPAGE_MISSION_RETRY
 #endif
@@ -4574,6 +4782,21 @@ CMenuManager::UserInput(void)
 				goBack = true;
 			}
 		}
+
+#ifdef MISSION_REPLAY
+		// There is no page to go back to, so it means no
+		if (m_nCurrScreen == MENUPAGE_MISSION_RETRY && m_nMenuFadeAlpha == 255 && CPad::GetPad(0)->GetBackJustDown()) {
+			for (int i = 0; i < NUM_MENUROWS; i++) {
+				if (aScreens[m_nCurrScreen].m_aEntries[i].m_Action == MENUACTION_REJECT_RETRY) {
+					m_bShowMouse = false;
+					goDown = goUp = false;
+					m_nCurrOption = i;
+					optionSelected = true;
+					break;
+				}
+			}
+		}
+#endif
 
 		if (((goDown) || (goUp)) || (optionSelected)) {
 			goBack = false;
@@ -5633,6 +5856,11 @@ CMenuManager::ProcessFileActions()
 					SwitchToNewScreen(MENUPAGE_SAVE_CUSTOM_WARNING);
 					strncpy(aScreens[m_nCurrScreen].m_ScreenName, "FES_DEL", 8);
 					strncpy(aScreens[m_nCurrScreen].m_aEntries[0].m_EntryName, "FES_DEE", 8);
+#ifdef FIX_BUGS
+					// OK and back were leading to save page and pause menu
+					aScreens[m_nCurrScreen].m_PreviousPage = MENUPAGE_CHOOSE_DELETE_SLOT;
+					aScreens[m_nCurrScreen].m_aEntries[1].m_TargetMenu = MENUPAGE_CHOOSE_DELETE_SLOT;
+#endif
 				}
 				waitedForScreen = false;
 			} else if (m_nMenuFadeAlpha >= 255)
@@ -5664,6 +5892,10 @@ CMenuManager::ProcessFileActions()
 					SwitchToNewScreen(MENUPAGE_SAVE_CUSTOM_WARNING);
 					strncpy(aScreens[m_nCurrScreen].m_ScreenName, "FET_SG", 8);
 					strncpy(aScreens[m_nCurrScreen].m_aEntries[0].m_EntryName, "FES_CMP", 8);
+#ifdef FIX_BUGS
+					aScreens[m_nCurrScreen].m_PreviousPage = MENUPAGE_CHOOSE_SAVE_SLOT;
+					aScreens[m_nCurrScreen].m_aEntries[1].m_TargetMenu = MENUPAGE_CHOOSE_SAVE_SLOT;
+#endif
 
 				} else {
 					m_bSaveWasSuccessful = true;
@@ -5686,6 +5918,10 @@ CMenuManager::ProcessFileActions()
 					SwitchToNewScreen(MENUPAGE_SAVE_CUSTOM_WARNING);
 					strncpy(aScreens[m_nCurrScreen].m_ScreenName, "FET_SG", 8);
 					strncpy(aScreens[m_nCurrScreen].m_aEntries[0].m_EntryName, "FES_CMP", 8);
+#ifdef FIX_BUGS
+					aScreens[m_nCurrScreen].m_PreviousPage = MENUPAGE_CHOOSE_SAVE_SLOT;
+					aScreens[m_nCurrScreen].m_aEntries[1].m_TargetMenu = MENUPAGE_CHOOSE_SAVE_SLOT;
+#endif
 				} else
 					SwitchToNewScreen(MENUPAGE_SAVE_SUCCESSFUL);
 

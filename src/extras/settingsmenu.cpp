@@ -89,6 +89,10 @@ static SettingsText aTexts[] = {
 	{ "FET_RVT", "REVERT" },
 	{ "FEV_KEP", "KEEP" },
 	{ "FEM_VSC", "V-SYNC" }, // same word in every language
+#ifdef MENU_BUTTON_HINTS
+	{ "FEI_TAB", "Change tab" },
+	{ "FEI_MRK", "Marker" },
+#endif
 #ifdef GTAIV_PAD_SETUP
 	{ "FEC_CF5", "SETUP 5 (GTA IV)" },
 	// Actions that the original setups don't have, for the picture of the controller
@@ -1453,6 +1457,10 @@ CSettingsMenu::DrawTabs(int32 alpha)
 		x = right + gap;
 	}
 
+#ifdef MENU_BUTTON_HINTS
+	if (CPad::IsAffectedByController)
+		return;
+#endif
 	SetFont(FONT_STANDARD, SMALLESTTEXT_X_SCALE, SMALLESTTEXT_Y_SCALE, CRGBA(255, 255, 255, 255), alpha, false);
 	PrintAscii(SCREEN_STRETCH_X(HELPER_TEXT_RIGHT_MARGIN), SCREEN_SCALE_FROM_BOTTOM(HELPER_TEXT_BOTTOM_MARGIN), "PAGE UP, PAGE DOWN OR L1, R1 TO CHANGE TAB");
 }

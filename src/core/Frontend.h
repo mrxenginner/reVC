@@ -835,6 +835,9 @@ public:
 	bool CheckHover(int x1, int x2, int y1, int y2);
 	void CheckSliderMovement(int);
 	void DisplayHelperText(char*);
+#ifdef MENU_BUTTON_HINTS
+	void DrawButtonHints();
+#endif
 	int DisplaySlider(float, float, float, float, float, float, float);
 	void DoSettingsBeforeStartingAGame();
 	void DrawStandardMenus(bool);
@@ -877,6 +880,7 @@ public:
 	void AdditionalOptionInput(bool &goBack);
 	void ExportStats(void);
 	void PrintRadioSelector(void);
+	void FinishRadioChange(void);
 
 	// New (not in function or inlined in the game)
 	void ThingsToDoBeforeLeavingPage();
