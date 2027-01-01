@@ -149,6 +149,20 @@ static SettingsText aTexts[] = {
 	{ "FPD_PR2", "PLAYSTATION" },
 	{ "FPD_PR3", "NINTENDO" },
 #endif
+#ifdef MODERN_AIMING
+	{ "FPA_SET", "AIMING" },
+	{ "FPA_MOD", "AIM MODE" },
+	{ "FPA_MD0", "CLASSIC LOCK-ON" },
+	{ "FPA_MD1", "ASSISTED FREE AIM" },
+	{ "FPA_MD2", "FULL FREE AIM" },
+	{ "FPA_SWT", "SMART TARGET SWITCHING" },
+	{ "FPA_FRC", "AIM FRICTION" },
+	{ "FPA_FRS", "AIM FRICTION STRENGTH" },
+	{ "FPA_FRF", "FRICTION IN FULL FREE AIM" },
+	{ "FPA_BLM", "DYNAMIC CROSSHAIR" },
+	{ "FPA_HIT", "HITMARKERS" },
+	{ "FPA_HSN", "HITMARKER SOUND" },
+#endif
 	{ "FEC_LDZ", "LEFT STICK DEAD ZONE" },
 	{ "FEC_RDZ", "RIGHT STICK DEAD ZONE" },
 	{ "FEC_LSX", "CONTROLLER LOOK SPEED, SIDEWAYS" },
@@ -416,6 +430,17 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FPD_VST", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How strong it shakes. Change it to feel it." },
 	{ "FPD_PRM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "The buttons in menus and help texts. Auto uses those of your controller." },
 #endif
+#ifdef MODERN_AIMING
+	{ "FPA_SET", SETTING_NOTAG, 0, 0, 0, "Lock-on or free aim, aim friction, the crosshair and hitmarkers." },
+	{ "FPA_MOD", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Free aim needs San Andreas for both camera and aiming style." },
+	{ "FPA_SWT", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Flick the right stick to lock on to the next threat on that side." },
+	{ "FPA_FRC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Slows the stick a little while the crosshair is on a threat." },
+	{ "FPA_FRS", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How much slower that is." },
+	{ "FPA_FRF", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Otherwise friction is only for assisted free aim." },
+	{ "FPA_BLM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "It grows with shots and moving. Free aim shots still hit the middle." },
+	{ "FPA_HIT", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "White: hit. Gold: head. Red with a second tick: dead." },
+	{ "FPA_HSN", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "A quiet click for every hit." },
+#endif
 	{ "FEC_LDZ", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the left stick has to move before it does something." },
 	{ "FEC_RDZ", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the right stick has to move before it does something." },
 	{ "FEC_LSX", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How fast a controller turns the view left and right." },
@@ -479,6 +504,9 @@ static const SettingsSubPage aSubPages[] = {
 	{ MENUPAGE_PAD_STICKS, MENUPAGE_CONTROLLER_PC },
 	{ MENUPAGE_PAD_LOOK, MENUPAGE_CONTROLLER_PC },
 	{ MENUPAGE_PAD_TRIGGERS, MENUPAGE_CONTROLLER_PC },
+#endif
+#ifdef MODERN_AIMING
+	{ MENUPAGE_AIMING, MENUPAGE_CONTROLLER_PC },
 #endif
 	{ MENUPAGE_NONE, MENUPAGE_NONE } // so it's never empty
 };
@@ -1244,10 +1272,10 @@ CSettingsMenu::Revert(void)
 }
 
 static void
-ResetSubPages(int32 tab)
+ResetSubPages(int32 tab, int32 except = MENUPAGE_NONE)
 {
 	for (int32 i = 0; i < NUM_SUBPAGES; i++) {
-		if (aSubPages[i].tab != tab)
+		if (aSubPages[i].tab != tab || aSubPages[i].screen == except)
 			continue;
 		for (int32 j = 0; j < NUM_MENUROWS; j++) {
 			float value;
@@ -1274,7 +1302,11 @@ CSettingsMenu::ResetPad(int8 action)
 	if (action != FEOPTION_ACTION_SELECT)
 		return;
 
+#ifdef MODERN_AIMING
+	ResetSubPages(MENUPAGE_CONTROLLER_PC, MENUPAGE_AIMING);
+#else
 	ResetSubPages(MENUPAGE_CONTROLLER_PC);
+#endif
 #ifdef GAMEPAD_MENU
 	FrontEndMenuManager.m_PrefsUseVibration = false;
 #endif

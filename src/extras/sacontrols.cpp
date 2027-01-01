@@ -16,6 +16,7 @@
 #include "Camera.h"
 #include "extrasettings.h"
 #include "sacontrols.h"
+#include "aiming.h"
 
 #ifdef SA_CONTROLS
 
@@ -88,6 +89,9 @@ float CSAControls::ms_fTargetZ;
 void
 CSAControls::Reset(void)
 {
+#ifdef MODERN_AIMING
+	CAiming::Reset();
+#endif
 	ms_fYawSpeed = ms_fPitchSpeed = 0.0f;
 	ms_fMouseYawLeft = ms_fMousePitchLeft = 0.0f;
 	ms_fLookHoldTime = 0.0f;
@@ -130,6 +134,9 @@ CSAControls::ProcessLook(int16 stickX, int16 stickY, bool useMouse, float fov, f
 		// starts from nothing at the edge of the dead zone
 		float speed = Pow(Min((amount - deadzone) / (1.0f - deadzone), 1.0f), STICK_CURVE);
 		speed *= 1.0f - (1.0f - STICK_AIM_SPEED) * ms_fAim;
+#ifdef MODERN_AIMING
+		speed *= CAiming::GetFrictionScale(TheCamera.Cams[TheCamera.ActiveCam], x, y);
+#endif
 		yawSpeed = -x / amount * speed * STICK_YAW_SPEED * CPad::GetLookSensX();
 		pitchSpeed = -y / amount * speed * STICK_PITCH_SPEED * CPad::GetLookSensY();
 	}
@@ -184,6 +191,10 @@ CSAControls::IsAiming(CPed *ped)
 bool
 CSAControls::CanLockOn(void)
 {
+#ifdef MODERN_AIMING
+	if (CAiming::ms_nMode != CAiming::MODE_CLASSIC)
+		return false;
+#endif
 	return CanFreeAim() && CPad::IsAffectedByController;
 }
 
@@ -268,7 +279,7 @@ CSAControls::IsDriveByAiming(void)
 }
 
 CVector
-CSAControls::GetDriveByTarget(CVehicle *vehicle, const CVector &source, float range)
+CSAControls::GetCrosshairDirection(void)
 {
 	// Same as in CCamera::Find3rdPersonCamTargetVector
 	const CCam &cam = TheCamera.Cams[TheCamera.ActiveCam];
@@ -282,6 +293,14 @@ CSAControls::GetDriveByTarget(CVehicle *vehicle, const CVector &source, float ra
 	dir += cam.Up * Tan(angleY) * scale;
 	dir += CrossProduct(cam.Front, cam.Up) * Tan(angleX) * scale;
 	dir.Normalise();
+	return dir;
+}
+
+CVector
+CSAControls::GetDriveByTarget(CVehicle *vehicle, const CVector &source, float range)
+{
+	const CCam &cam = TheCamera.Cams[TheCamera.ActiveCam];
+	CVector dir = GetCrosshairDirection();
 
 	// Find what's under the crosshair, and shoot there from the gun
 	CVector start = cam.Source + dir * Max(DotProduct(source - cam.Source, dir), 0.0f);
@@ -497,6 +516,9 @@ CCam::Process_FollowPed_SA(const CVector &CameraTarget, float TargetOrientation,
 		bool look = !CSAControls::IsLookingBehind();
 		CSAControls::ProcessLook(look ? pad->NewState.RightStickX : 0, look ? pad->NewState.RightStickY : 0, look && !pad->ArePlayerControlsDisabled(), FOV, yaw, pitch);
 	}
+#ifdef MODERN_AIMING
+	CAiming::ProcessSnap(*this, ped, !disabled && !fading && CSAControls::CanFreeAim() && !ped->m_pPointGunAt && CSAControls::IsAiming(ped), yaw, pitch);
+#endif
 	CEntity *lockedOn = CCamera::m_bUseMouse3rdPerson && !CSAControls::CanFreeAim() ? nil : ped->m_pPointGunAt;
 	if(lockedOn && !disabled){
 		CVector toTarget = lockedOn->GetPosition() - m_cvecTargetCoorsForFudgeInter;

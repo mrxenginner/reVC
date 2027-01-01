@@ -37,6 +37,7 @@
 #include "settingsmenu.h"
 #include "extrasettings.h"
 #include "padsettings.h"
+#include "aiming.h"
 #include "sacontrols.h"
 #include "displayoptions.h"
 #include "hdr.h"
@@ -162,6 +163,10 @@
 		MENUACTION_CFO_SELECT, "FPD_ASM", { new CCFOSelect((int8*)&CPadSettings::ms_bAimSensMouse, "Aiming", "ADSSensitivityMouse", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT,
 #endif
 
+#ifdef MODERN_AIMING
+	#define AIM_SELECT(name, value, save, texts) MENUACTION_CFO_SELECT, name, { new CCFOSelect((int8*)value, "Aiming", save, texts, ARRAY_SIZE(texts), false) }, 0, 0, MENUALIGN_LEFT,
+#endif
+
 #if defined(EXTRA_SETTINGS) && defined(ANISOTROPIC_FILTERING)
 	#define TEXTUREFILTERING_SELECTOR MENUACTION_CFO_SELECT, "FEM_AFL", { new CCFOSelect(&CExtraSettings::ms_nTextureFiltering, "Graphics", "TextureFiltering", textureFilterings, ARRAY_SIZE(textureFilterings), false, TextureFilteringAfterChange) }, 0, 0, MENUALIGN_LEFT,
 #else
@@ -210,6 +215,9 @@ const char *filterNames[] = { "FEM_NON", "FEM_SIM", "FEM_NRM", "FEM_MOB" };
 const char *off_on[] = { "FEM_OFF", "FEM_ON" };
 #ifdef PAD_SETTINGS
 // same order as in CPadSettings
+#ifdef MODERN_AIMING
+const char *aimModes[] = { "FPA_MD0", "FPA_MD1", "FPA_MD2" };
+#endif
 const char *stickShapes[] = { "FPD_SH0", "FPD_SH1", "FPD_SH2" };
 const char *stickCurves[] = { "FPD_CU0", "FPD_CU1", "FPD_CU2" };
 #ifdef GAMEPAD_MENU
@@ -937,6 +945,9 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_CTRLMETHOD,	"FET_STI", {nil, SAVESLOT_NONE, MENUPAGE_CONTROLLER_PC}, 0, 0, MENUALIGN_LEFT,
 #endif
 		CONTROL_STYLE_SELECTOR
+#ifdef MODERN_AIMING
+		MENUACTION_CHANGEMENU,	"FPA_SET", {nil, SAVESLOT_NONE, MENUPAGE_AIMING}, 0, 0, MENUALIGN_LEFT,
+#endif
 		MENUACTION_KEYBOARDCTRLS,"FEC_RED", {nil, SAVESLOT_NONE, MENUPAGE_KEYBOARD_CONTROLS}, 0, 0, MENUALIGN_LEFT,
 #ifdef PAD_SETTINGS
 		MENUACTION_CHANGEMENU,	"FPD_SET", {nil, SAVESLOT_NONE, MENUPAGE_PAD_SETUP}, 0, 0, MENUALIGN_LEFT,
@@ -1226,6 +1237,22 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_LABEL,		"FPD_RSQ", {nil, SAVESLOT_NONE, 0}, 0, 0, 0,
 		MENUACTION_CFO_DYNAMIC,	"FEM_YES", { new CCFODynamic(nil, nil, nil, nil, CSettingsMenu::ResetPad) }, 320, 220, MENUALIGN_CENTER,
 		MENUACTION_GOBACK,		"FEM_NO", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 320, 245, MENUALIGN_CENTER,
+	},
+#endif
+#ifdef MODERN_AIMING
+
+	// MENUPAGE_AIMING
+	{ "FPA_SET", MENUPAGE_CONTROLLER_PC, new CCustomScreenLayout({40, 82, 22, true, true}), nil,
+		AIM_SELECT("FPA_MOD", &CAiming::ms_nMode, "AimMode", aimModes)
+		AIM_SELECT("FPA_SWT", &CAiming::ms_bSmartSwitching, "SmartTargetSwitching", off_on)
+		AIM_SELECT("FPA_FRC", &CAiming::ms_bFriction, "AimFriction", off_on)
+		MENUACTION_CFO_SLIDER, "FPA_FRS", { new CCFOSlider(&CAiming::ms_fFrictionStrength, "Aiming", "AimFrictionStrength", 0.0f, 1.0f) }, 0, 0, MENUALIGN_LEFT,
+		AIM_SELECT("FPA_FRF", &CAiming::ms_bFrictionInFreeMode, "AimFrictionFullFreeAim", off_on)
+		AIM_SENS_SELECTORS
+		AIM_SELECT("FPA_BLM", &CAiming::ms_bBloom, "DynamicCrosshairBloom", off_on)
+		AIM_SELECT("FPA_HIT", &CAiming::ms_bHitmarkers, "Hitmarkers", off_on)
+		AIM_SELECT("FPA_HSN", &CAiming::ms_bHitmarkerSound, "HitmarkerSound", off_on)
+		MENUACTION_GOBACK,		"FEDS_TB", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 0, 0, MENUALIGN_LEFT,
 	},
 #endif
 #elif defined GRAPHICS_MENU_OPTIONS

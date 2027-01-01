@@ -537,6 +537,9 @@ static_assert(false, "SUPPORT_XBOX_SCRIPT and SUPPORT_MOBILE_SCRIPT are mutually
 
 #if defined FREE_CAM && defined GTA_PC_CONTROLS
 	#define SA_CONTROLS // CameraStyle and ControlStyle in reVC.ini, see sacontrols.h
+	#ifdef PAD_SETTINGS
+		#define MODERN_AIMING // aim modes, target switching, aim friction, crosshair bloom and hitmarkers, see aiming.h. needs SA_CONTROLS and PAD_SETTINGS
+	#endif
 #endif
 
 #endif // VANILLA_DEFINES

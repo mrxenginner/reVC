@@ -6,6 +6,7 @@
 #include "BulletInfo.h"
 #include "Camera.h"
 #include "sacontrols.h"
+#include "aiming.h"
 #include "Coronas.h"
 #include "DMAudio.h"
 #include "Explosion.h"
@@ -328,6 +329,11 @@ CWeapon::Fire(CEntity *shooter, CVector *fireSource)
 			}
 		}
 
+#ifdef MODERN_AIMING
+		if (fired && shooter == FindPlayerPed())
+			CAiming::ShotFired(m_eWeaponType);
+#endif
+
 		if (fired)
 		{
 			bool isPlayer = false;
@@ -462,6 +468,10 @@ CWeapon::FireFromCar(CVehicle *shooter, bool left, bool right)
 
 	if ( FireInstantHitFromCar(shooter, left, right) )
 	{
+#ifdef MODERN_AIMING
+		if ( shooter == FindPlayerVehicle() )
+			CAiming::ShotFired(m_eWeaponType);
+#endif
 		DMAudio.PlayOneShot(shooter->m_audioEntityId, SOUND_WEAPON_SHOT_FIRED, 0.0f);
 
 		if ( m_nAmmoInClip > 0 )

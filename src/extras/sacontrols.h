@@ -44,6 +44,8 @@ public:
 	static bool IsFreeAiming(void);
 	static bool WeaponKeyJustDown(int32 key);
 
+	static CVector GetCrosshairDirection(void);
+
 	// Aiming from cars
 	static bool ProcessDriveBy(CVehicle *vehicle, bool &left, bool &right);
 	static bool IsDriveByAiming(void);

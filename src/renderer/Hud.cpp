@@ -2,6 +2,7 @@
 
 #include "Camera.h"
 #include "sacontrols.h"
+#include "aiming.h"
 #include "DMAudio.h"
 #include "Clock.h"
 #include "Darkel.h"
@@ -281,6 +282,11 @@ void CHud::Draw()
 			float fStep = Sin((CTimer::GetTimeInMilliseconds() & 1023)/1024.0f * 6.28f);
 			float fMultBright = SpriteBrightness * 0.03f * (0.25f * fStep + 0.75f);
 			CRect rect;
+#ifdef MODERN_AIMING
+			const float size = 32.0f * CAiming::GetCrosshairScale();
+#else
+			const float size = 32.0f;
+#endif
 			if (DrawCrossHairPC && (TheCamera.Cams[TheCamera.ActiveCam].Using3rdPersonMouseCam() || driveBy)) {
 				float f3rdX = SCREEN_WIDTH * TheCamera.m_f3rdPersonCHairMultX;
 				float f3rdY = SCREEN_HEIGHT * TheCamera.m_f3rdPersonCHairMultY;
@@ -288,19 +294,19 @@ void CHud::Draw()
 				f3rdY -= SCREEN_SCALE_Y(2.0f);
 #endif
 				if (playerPed && (WeaponType == WEAPONTYPE_M4 || WeaponType == WEAPONTYPE_RUGER || WeaponType == WEAPONTYPE_M60)) {
-					rect.left = f3rdX - SCREEN_SCALE_X(32.0f * 0.6f);
-					rect.top = f3rdY - SCREEN_SCALE_Y(32.0f  * 0.6f);
-					rect.right = f3rdX + SCREEN_SCALE_X(32.0f * 0.6f);
-					rect.bottom = f3rdY + SCREEN_SCALE_Y(32.0f  * 0.6f);
+					rect.left = f3rdX - SCREEN_SCALE_X(size * 0.6f);
+					rect.top = f3rdY - SCREEN_SCALE_Y(size  * 0.6f);
+					rect.right = f3rdX + SCREEN_SCALE_X(size * 0.6f);
+					rect.bottom = f3rdY + SCREEN_SCALE_Y(size  * 0.6f);
 
 					Sprites[HUD_SITEM16].Draw(CRect(rect), CRGBA(255, 255, 255, 255),
 						0.0f, 0.0f,  1.0f, 0.0f,  0.0f, 1.0f,  1.0f, 1.0f);
 				}
 				else {
-					rect.left = f3rdX - SCREEN_SCALE_X(32.0f * 0.4f);
-					rect.top = f3rdY - SCREEN_SCALE_Y(32.0f  * 0.4f);
-					rect.right = f3rdX + SCREEN_SCALE_X(32.0f * 0.4f);
-					rect.bottom = f3rdY + SCREEN_SCALE_Y(32.0f  * 0.4f);
+					rect.left = f3rdX - SCREEN_SCALE_X(size * 0.4f);
+					rect.top = f3rdY - SCREEN_SCALE_Y(size  * 0.4f);
+					rect.right = f3rdX + SCREEN_SCALE_X(size * 0.4f);
+					rect.bottom = f3rdY + SCREEN_SCALE_Y(size  * 0.4f);
 
 					Sprites[HUD_SITEM16].Draw(CRect(rect), CRGBA(255, 255, 255, 255),
 						0.0f, 0.0f,  1.0f, 0.0f,  0.0f, 1.0f,  1.0f, 1.0f);
@@ -309,18 +315,18 @@ void CHud::Draw()
 				if (Mode == CCam::MODE_M16_1STPERSON ||
 				    Mode == CCam::MODE_M16_1STPERSON_RUNABOUT ||
 				    Mode == CCam::MODE_HELICANNON_1STPERSON) {
-					rect.left = (SCREEN_WIDTH / 2) - SCREEN_SCALE_X(32.0f);
-					rect.top = (SCREEN_HEIGHT / 2) - SCREEN_SCALE_Y(32.0f);
-					rect.right = (SCREEN_WIDTH / 2) + SCREEN_SCALE_X(32.0f);
-					rect.bottom = (SCREEN_HEIGHT / 2) + SCREEN_SCALE_Y(32.0f);
+					rect.left = (SCREEN_WIDTH / 2) - SCREEN_SCALE_X(size);
+					rect.top = (SCREEN_HEIGHT / 2) - SCREEN_SCALE_Y(size);
+					rect.right = (SCREEN_WIDTH / 2) + SCREEN_SCALE_X(size);
+					rect.bottom = (SCREEN_HEIGHT / 2) + SCREEN_SCALE_Y(size);
 					Sprites[HUD_SITEM16].Draw(CRect(rect), CRGBA(255, 255, 255, 255),
 						0.0f, 0.0f,  1.0f, 0.0f,  0.0f, 1.0f,  1.0f, 1.0f);
 				}
 				else if (Mode == CCam::MODE_1STPERSON_RUNABOUT) {
-					rect.left = (SCREEN_WIDTH / 2) - SCREEN_SCALE_X(32.0f * 0.7f);
-					rect.top = (SCREEN_HEIGHT / 2) - SCREEN_SCALE_Y(32.0f * 0.7f);
-					rect.right = (SCREEN_WIDTH / 2) + SCREEN_SCALE_X(32.0f * 0.7f);
-					rect.bottom = (SCREEN_HEIGHT / 2) + SCREEN_SCALE_Y(32.0f * 0.7f);
+					rect.left = (SCREEN_WIDTH / 2) - SCREEN_SCALE_X(size * 0.7f);
+					rect.top = (SCREEN_HEIGHT / 2) - SCREEN_SCALE_Y(size * 0.7f);
+					rect.right = (SCREEN_WIDTH / 2) + SCREEN_SCALE_X(size * 0.7f);
+					rect.bottom = (SCREEN_HEIGHT / 2) + SCREEN_SCALE_Y(size * 0.7f);
 
 					Sprites[HUD_SITEM16].Draw(CRect(rect), CRGBA(255, 255, 255, 255),
 						0.0f, 0.0f,  1.0f, 0.0f,  0.0f, 1.0f,  1.0f, 1.0f);
@@ -412,6 +418,11 @@ void CHud::Draw()
 		else {
 			SpriteBrightness = 0;
 		}
+
+#ifdef MODERN_AIMING
+		CAiming::DrawHitmarker(DrawCrossHairPC && (TheCamera.Cams[TheCamera.ActiveCam].Using3rdPersonMouseCam() || driveBy) ? CAiming::CROSSHAIR_THIRD_PERSON :
+			DrawCrossHair || DrawCrossHairPC ? CAiming::CROSSHAIR_CENTRE : CAiming::CROSSHAIR_NONE);
+#endif
 
 		if (CrossHairHidesHud)
 			return;

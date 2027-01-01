@@ -3645,7 +3645,7 @@ bool CPad::ShiftTargetLeftJustDown(void)
 		return false;
 
 #ifdef SA_CONTROLS
-	if ( CSAControls::CanLockOn() && TargetSwitchLeft )
+	if ( CSAControls::CanFreeAim() && IsAffectedByController && TargetSwitchLeft )
 		return true;
 #endif
 	if ( IsUsingGTAIVSetup() )
@@ -3660,7 +3660,7 @@ bool CPad::ShiftTargetRightJustDown(void)
 		return false;
 
 #ifdef SA_CONTROLS
-	if ( CSAControls::CanLockOn() && TargetSwitchRight )
+	if ( CSAControls::CanFreeAim() && IsAffectedByController && TargetSwitchRight )
 		return true;
 #endif
 	if ( IsUsingGTAIVSetup() )

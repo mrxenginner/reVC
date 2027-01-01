@@ -8,6 +8,7 @@
 #include "Pad.h"
 #include "Camera.h"
 #include "sacontrols.h"
+#include "aiming.h"
 #include "WeaponEffects.h"
 #include "ModelIndices.h"
 #include "World.h"
@@ -1071,6 +1072,18 @@ bool
 CPlayerPed::FindNextWeaponLockOnTarget(CEntity *previousTarget, bool lookToLeft)
 {
 	CEntity *nextTarget = nil;
+#ifdef MODERN_AIMING
+	if (CAiming::ms_bSmartSwitching) {
+		nextTarget = CAiming::CanSwitchTarget() ? CAiming::FindNextLockOnTarget(this, previousTarget, lookToLeft) : nil;
+		if (!nextTarget)
+			return false;
+
+		SetWeaponLockOnTarget(nextTarget);
+		bDontAllowWeaponChange = true;
+		SetPointGunAt(nextTarget);
+		return true;
+	}
+#endif
 	float weaponRange = CWeaponInfo::GetWeaponInfo(GetWeapon()->m_eWeaponType)->m_fRange;
 	// nextTarget = nil; // duplicate
 	float lastCloseness = -10000.0f;
@@ -1466,7 +1479,11 @@ CPlayerPed::ProcessPlayerWeapon(CPad *padUsed)
 				return;
 			}
 			if (CPlayerPed::DoesTargetHaveToBeBroken(m_pPointGunAt->GetPosition(), GetWeapon()) || 
+#ifdef MODERN_AIMING
+				CAiming::IsLockLost(bCanPointGunAtTarget || weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM_WITHARM))) {
+#else
 				(!bCanPointGunAtTarget && !weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM_WITHARM))) { // this line isn't on Mobile, idk why
+#endif
 				ClearWeaponTarget();
 				return;
 			}
