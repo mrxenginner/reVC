@@ -3522,7 +3522,7 @@ CAutomobile::HydraulicControl(void)
 		}
 	}
 
-	if(CPad::GetPad(0)->HornJustDown()){
+	if(CPad::GetPad(0)->HydraulicsJustDown()){
 		// Switch between normal and extended
 
 		if(m_hydraulicState < 100)

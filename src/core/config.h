@@ -377,9 +377,10 @@ enum Config {
 #	define MAP_ENHANCEMENTS			// Adding waypoint and better mouse support
 #	if defined(XINPUT) || (defined(SDL3_GAMEPAD) && !defined(RW_GL3)) || defined(GTA_HANDHELD)
 #		define GAMEPAD_MENU		// Add gamepad menu
+#		define GTAIV_PAD_SETUP	// Setup 5, controls like GTA IV. needs GAMEPAD_MENU, and TABBED_SETTINGS_MENU for its texts
 #	endif
-#	define TRIANGLE_BACK_BUTTON
-//#	define CIRCLE_BACK_BUTTON
+//#	define TRIANGLE_BACK_BUTTON
+#	define CIRCLE_BACK_BUTTON
 #define LEGACY_MENU_OPTIONS			// i.e. frame sync(vsync)
 #define MUCH_SHORTER_OUTRO_SCREEN
 // #define XBOX_MESSAGE_SCREEN			// Blue background, no "saved successfully press OK" screen etc.

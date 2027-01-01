@@ -191,6 +191,7 @@ public:
 #endif
 
 	bool8 IsMP3RadioChannelAvailable(void);
+	void SkipMP3Track(bool8 bForward);
 	
 	void ReleaseDigitalHandle  (void);
 	void ReacquireDigitalHandle(void);

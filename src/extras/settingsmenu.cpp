@@ -89,6 +89,16 @@ static SettingsText aTexts[] = {
 	{ "FET_RVT", "REVERT" },
 	{ "FEV_KEP", "KEEP" },
 	{ "FEM_VSC", "V-SYNC" }, // same word in every language
+#ifdef GTAIV_PAD_SETUP
+	{ "FEC_CF5", "SETUP 5 (GTA IV)" },
+	// Actions that the original setups don't have, for the picture of the controller
+	{ "FEC_GWP", "Change weapon" },
+	{ "FEC_GCC", "Center camera" },
+	{ "FEC_GML", "Melee attack" },
+	{ "FEC_GLK", "Look / switch target" },
+	{ "FEC_GRS", "Radio (hold: track)" },
+	{ "FEC_GCA", "Camera / hold: replay" },
+#endif
 #ifdef EXTRA_SETTINGS
 	{ "FEM_FRC", "FPS CAP" },
 	{ "FEM_AFL", "TEXTURE FILTERING" },
@@ -739,6 +749,7 @@ struct ControlsState
 	bool invertPad;
 #ifdef GAMEPAD_MENU
 	int16 padMode;
+	int8 preferredSetup;
 	bool useVibration;
 	int8 controllerType;
 #endif
@@ -777,6 +788,7 @@ SaveValuesForRevert(void)
 	savedControls.invertPad = CPad::bInvertLook4Pad;
 #ifdef GAMEPAD_MENU
 	savedControls.padMode = CPad::GetPad(0)->Mode;
+	savedControls.preferredSetup = CPad::ms_nPreferredSetup;
 	savedControls.useVibration = FrontEndMenuManager.m_PrefsUseVibration;
 	savedControls.controllerType = FrontEndMenuManager.m_PrefsControllerType;
 #endif
@@ -798,6 +810,7 @@ RevertControls(void)
 	CPad::bInvertLook4Pad = savedControls.invertPad;
 #ifdef GAMEPAD_MENU
 	CPad::GetPad(0)->Mode = savedControls.padMode;
+	CPad::ms_nPreferredSetup = savedControls.preferredSetup;
 	FrontEndMenuManager.m_PrefsUseVibration = savedControls.useVibration;
 	if (FrontEndMenuManager.m_PrefsControllerType != savedControls.controllerType) {
 		FrontEndMenuManager.m_PrefsControllerType = savedControls.controllerType;

@@ -154,6 +154,27 @@ public:
 		HORNHISTORY_SIZE = 5,
 		DRUNK_STEERING_BUFFER_SIZE = 10,
 	};
+
+	// Values of Mode. 0-3 are the original controller setups.
+	enum
+	{
+		SETUP_GTAIV = 4, // Setup 5
+#ifdef GTAIV_PAD_SETUP
+		NUM_SETUPS = 5,
+#else
+		NUM_SETUPS = 4,
+#endif
+	};
+
+	// What the d-pad does with the radio in SETUP_GTAIV
+	enum
+	{
+		RADIO_NO_CHANGE,
+		RADIO_NEXT_STATION,
+		RADIO_PREV_STATION,
+		RADIO_NEXT_TRACK,
+		RADIO_PREV_TRACK,
+	};
 	CControllerState NewState;
 	CControllerState OldState;
 	int16 SteeringLeftRightBuffer[DRUNK_STEERING_BUFFER_SIZE];
@@ -191,6 +212,7 @@ public:
 	static bool m_bDebugCamPCOn;
 	static bool bHasPlayerCheated;
 	static bool bInvertLook4Pad;
+	static int8 ms_nPreferredSetup; // picked in the menu, -1 if none was
 	
 #ifdef GTA_PC_CONTROLS
 	static CKeyboardState OldKeyState;
@@ -281,6 +303,14 @@ public:
 	int16 SniperModeLookUpDown(void);
 	int16 LookAroundLeftRight(void);
 	int16 LookAroundUpDown(void);
+	bool IsUsingGTAIVSetup(void);
+	bool HydraulicsJustDown(void);
+	bool ToggleReplayJustDown(void);
+	int32 GetRadioChange(bool canSkipTrack);
+	int16 GetStateForScript(uint16 button);
+	void PickSetup(int16 setup);
+	void LoadSetup(int16 setup);
+	int16 GetSetupForSave(void);
 	void ResetAverageWeapon(void);
 	static void FixPadsAfterSave(void);
 	static void PrintErrorMessage(void);

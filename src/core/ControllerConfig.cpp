@@ -2714,7 +2714,58 @@ int32 CControllerConfigManager::GetNumOfSettingsForAction(e_ControllerAction act
 	     nil,    /* TAKE_SCREEN_SHOT */                                                                                                                        \
 	     nil,    /* UNKNOWN_ACTION */                                                                                                                          \
 	     nil,    /* SHOW_MOUSE_POINTER_TOGGLE */                                                                                                               \
+	 },                                                                                                                                                        \
+	 {                                                                                                                                                         \
+	     R2,     /* PED_FIREWEAPON */                                                                                                                          \
+	     RIGHT,  /* PED_CYCLE_WEAPON_RIGHT */                                                                                                                  \
+	     LEFT,   /* PED_CYCLE_WEAPON_LEFT */                                                                                                                   \
+	     nil,    /* GO_FORWARD */                                                                                                                              \
+	     nil,    /* GO_BACK */                                                                                                                                 \
+	     nil,    /* GO_LEFT */                                                                                                                                 \
+	     nil,    /* GO_RIGHT */                                                                                                                                \
+	     LSU,    /* PED_SNIPER_ZOOM_IN */                                                                                                                      \
+	     LSD,    /* PED_SNIPER_ZOOM_OUT */                                                                                                                     \
+	     T,      /* VEHICLE_ENTER_EXIT */                                                                                                                      \
+	     SELECT, /* CAMERA_CHANGE_VIEW_ALL_SITUATIONS */                                                                                                       \
+	     Q,      /* PED_JUMPING */                                                                                                                             \
+	     X,      /* PED_SPRINT */                                                                                                                              \
+	     R3,     /* PED_LOOKBEHIND */                                                                                                                          \
+	     L3,     /* PED_DUCK */                                                                                                                                \
+	     L1,     /* PED_ANSWER_PHONE */                                                                                                                        \
+	     VFB(O)  /* VEHICLE_FIREWEAPON */                                                                                                                      \
+	     R2,     /* VEHICLE_ACCELERATE */                                                                                                                      \
+	     L2,     /* VEHICLE_BRAKE */                                                                                                                           \
+	     RIGHT,  /* VEHICLE_CHANGE_RADIO_STATION */                                                                                                            \
+	     L3,     /* VEHICLE_HORN */                                                                                                                            \
+	     R3,     /* TOGGLE_SUBMISSIONS */                                                                                                                      \
+	     X,      /* VEHICLE_HANDBRAKE */                                                                                                                       \
+	     nil,    /* PED_1RST_PERSON_LOOK_LEFT */                                                                                                               \
+	     nil,    /* PED_1RST_PERSON_LOOK_RIGHT */                                                                                                              \
+	     L1,     /* VEHICLE_LOOKLEFT */                                                                                                                        \
+	     R1,     /* VEHICLE_LOOKRIGHT */                                                                                                                       \
+	     L2 "+" R2, /* VEHICLE_LOOKBEHIND */                                                                                                                   \
+	     RSL,    /* VEHICLE_TURRETLEFT */                                                                                                                      \
+	     RSR,    /* VEHICLE_TURRETRIGHT */                                                                                                                     \
+	     RSU,    /* VEHICLE_TURRETUP */                                                                                                                        \
+	     RSD,    /* VEHICLE_TURRETDOWN */                                                                                                                      \
+	     RSL,    /* PED_CYCLE_TARGET_LEFT */                                                                                                                   \
+	     RSR,    /* PED_CYCLE_TARGET_RIGHT */                                                                                                                  \
+	     R1,     /* PED_CENTER_CAMERA_BEHIND_PLAYER */                                                                                                         \
+	     L2,     /* PED_LOCK_TARGET */                                                                                                                         \
+	     nil,    /* NETWORK_TALK */                                                                                                                            \
+	     nil,    /* PED_1RST_PERSON_LOOK_UP */                                                                                                                 \
+	     nil,    /* PED_1RST_PERSON_LOOK_DOWN */                                                                                                               \
+	     nil,    /* _CONTROLLERACTION_36 */                                                                                                                    \
+	     nil,    /* TOGGLE_DPAD */                                                                                                                             \
+	     nil,    /* SWITCH_DEBUG_CAM_ON */                                                                                                                     \
+	     nil,    /* TAKE_SCREEN_SHOT */                                                                                                                        \
+	     nil,    /* UNKNOWN_ACTION */                                                                                                                          \
+	     nil,    /* SHOW_MOUSE_POINTER_TOGGLE */                                                                                                               \
 	 }}
+
+// no icons for the left stick
+#define LSU "left stick up"
+#define LSD "left stick down"
 
 #ifdef BUTTON_ICONS
 #define UP "~U~"
@@ -2772,6 +2823,8 @@ const char *NintendoSwitchButtons[][MAX_CONTROLLERACTIONS] =
 #undef DOWN
 #undef LEFT
 #undef RIGHT
+#undef LSU
+#undef LSD
 
 #undef CONTROLLER_BUTTONS
 #undef VFB
@@ -2780,7 +2833,7 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 {
 #ifdef DETECT_PAD_INPUT_SWITCH
 	if (CPad::GetPad(0)->IsAffectedByController) {
-		wchar wstr[16];
+		wchar wstr[32];
 
 		const char* (*Buttons)[MAX_CONTROLLERACTIONS];
 
@@ -2818,6 +2871,12 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 			Buttons = XboxButtons_noIcons;
 			break;
 		}
+#endif
+
+#ifdef BIND_VEHICLE_FIREWEAPON
+		// Texts about weapons in cars use the action for on foot, that's the same button in the other setups
+		if (CPad::GetPad(0)->IsUsingGTAIVSetup() && action == PED_FIREWEAPON && FindPlayerVehicle())
+			action = VEHICLE_FIREWEAPON;
 #endif
 
 		assert(Buttons[CPad::GetPad(0)->Mode][action] != nil); // we cannot use these

@@ -1205,6 +1205,8 @@ int8 CRunningScript::ProcessCommands600To699(int32 command)
 #ifdef GTA_PC
 #ifdef DETECT_PAD_INPUT_SWITCH
 		ScriptParams[0] = CPad::IsAffectedByController ? CPad::GetPad(0)->Mode : 0;
+		if (CPad::GetPad(0)->IsUsingGTAIVSetup())
+			ScriptParams[0] = 0; // scripts don't know this one, see CPad::GetStateForScript
 #else
 		ScriptParams[0] = 0;
 #endif

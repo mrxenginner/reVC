@@ -1044,6 +1044,7 @@ CCamera::CamControl(void)
 					if(CPad::GetPad(0)->GetPedWalkLeftRight() || CPad::GetPad(0)->GetPedWalkUpDown() ||
 					   CPad::GetPad(0)->GetSquare() || CPad::GetPad(0)->GetTriangle() ||
 					   CPad::GetPad(0)->GetCross() || CPad::GetPad(0)->GetCircle() ||
+					   CPad::GetPad(0)->IsUsingGTAIVSetup() && CPad::GetPad(0)->GetRightShoulder2() ||
 					   CTimer::GetTimeInMilliseconds() - m_uiFirstPersonCamLastInputTime > 2850.0f){
 						m_bFirstPersonBeingUsed = false;
 					}else if(CPad::GetPad(0)->TargetJustDown()){

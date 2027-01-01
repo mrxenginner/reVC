@@ -68,6 +68,11 @@ cSampleManager::IsMP3RadioChannelAvailable(void)
 	return nNumMP3s != 0;
 }
 
+void
+cSampleManager::SkipMP3Track(bool8 bForward)
+{
+}
+
 
 void cSampleManager::ReleaseDigitalHandle(void)
 {

@@ -284,11 +284,11 @@ void CReplay::Update(void)
 	if (CDraw::FadeValue || !bReplayEnabled)
 		return;
 	if (Mode == MODE_PLAYBACK){
-		if (CPad::GetPad(0)->GetFJustDown(0))
+		if (CPad::GetPad(0)->GetFJustDown(0) || CPad::GetPad(0)->ToggleReplayJustDown())
 			FinishPlayback();
 	}
 	else if (Mode == MODE_RECORD){
-		if (CPad::GetPad(0)->GetFJustDown(0))
+		if (CPad::GetPad(0)->GetFJustDown(0) || CPad::GetPad(0)->ToggleReplayJustDown())
 			TriggerPlayback(REPLAYCAMMODE_ASSTORED, 0.0f, 0.0f, 0.0f, false);
 		if (CPad::GetPad(0)->GetFJustDown(1))
 			SaveReplayToHD();

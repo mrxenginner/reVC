@@ -1400,6 +1400,9 @@ void CRunningScript::DoDeatharrestCheck()
 int16 CRunningScript::GetPadState(uint16 pad, uint16 button)
 {
 	CPad* pPad = CPad::GetPad(pad);
+	int16 state = pPad->GetStateForScript(button);
+	if (state >= 0)
+		return state;
 	switch (button) {
 	case 0: return pPad->NewState.LeftStickX;
 	case 1: return pPad->NewState.LeftStickY;

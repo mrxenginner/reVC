@@ -133,6 +133,7 @@ ModifyStringLabelForControlSetting(char *str)
 	switch (CPad::GetPad(0)->Mode) {
 		case 0:
 		case 1:
+		case CPad::SETUP_GTAIV:
 			str[len - 1] = 'L';
 			break;
 		case 2:
@@ -393,6 +394,7 @@ CPickup::Update(CPlayerPed *player, CVehicle *vehicle, int playerId)
 								{
 								case 0:
 								case 1:
+								case CPad::SETUP_GTAIV:
 									CHud::SetHelpMessage(TheText.Get("PU_CF1"), false);
 									break;
 								case 2:

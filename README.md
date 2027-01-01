@@ -44,6 +44,7 @@ Some of them can be toggled at runtime, some cannot.
 * Debug camera (Ctrl-B to toggle)
 * Rotatable camera
 * Controller support through SDL3 (Windows). The touchpad button of PlayStation 4 and 5 controllers is Select
+* Controller setup 5 with controls like GTA IV. Menus use A / Cross to accept and B / Circle to go back
 * No loading screens between islands ("loaded map area" in menu)
 * Rendering
   * Widescreen support (properly scaled HUD, Menu and FOV)

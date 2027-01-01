@@ -180,7 +180,8 @@ GenericSave(int file)
 	WriteDataToBufferPointer(buf, CClock::ms_nGameClockHours);
 	WriteDataToBufferPointer(buf, CClock::ms_nGameClockMinutes);
 	currPad = CPad::GetPad(0);
-	WriteDataToBufferPointer(buf, currPad->Mode);
+	int16 padSetup = currPad->GetSetupForSave();
+	WriteDataToBufferPointer(buf, padSetup);
 	WriteDataToBufferPointer(buf, CTimer::m_snTimeInMilliseconds);
 	WriteDataToBufferPointer(buf, CTimer::ms_fTimeScale);
 	WriteDataToBufferPointer(buf, CTimer::ms_fTimeStep);
@@ -317,7 +318,9 @@ GenericLoad()
 	ReadDataFromBufferPointer(buf, CClock::ms_nGameClockHours);
 	ReadDataFromBufferPointer(buf, CClock::ms_nGameClockMinutes);
 	currPad = CPad::GetPad(0);
-	ReadDataFromBufferPointer(buf, currPad->Mode);
+	int16 padSetup;
+	ReadDataFromBufferPointer(buf, padSetup);
+	currPad->LoadSetup(padSetup);
 	ReadDataFromBufferPointer(buf, CTimer::m_snTimeInMilliseconds);
 	ReadDataFromBufferPointer(buf, CTimer::ms_fTimeScale);
 	ReadDataFromBufferPointer(buf, CTimer::ms_fTimeStep);

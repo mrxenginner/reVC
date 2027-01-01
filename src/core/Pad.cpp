@@ -44,6 +44,8 @@
 #include "Stats.h"
 #include "CarCtrl.h"
 #include "TrafficLights.h"
+#include "PlayerPed.h"
+#include "WeaponInfo.h"
 
 #ifdef GTA_PS2
 #include "eetypes.h"
@@ -1733,7 +1735,9 @@ void CPad::AffectFromXinput(uint32 pad)
 	}
 }
 #elif defined SDL3_GAMEPAD && !defined RW_GL3
-// Same as above. Buttons go straight to the pad, so the four controller setups of GAMEPAD_MENU work.
+#define TRIGGER_DEADZONE 30 // of 255, so worn triggers don't press themselves
+
+// Same as above. Buttons go straight to the pad, so the controller setups of GAMEPAD_MENU work.
 void CPad::AffectFromSdlGamepad(int32 player)
 {
 	SdlGamepadState state;
@@ -1751,9 +1755,13 @@ void CPad::AffectFromSdlGamepad(int32 player)
 	PCTempJoyState.LeftShock = state.l3 ? 255 : 0;
 	PCTempJoyState.LeftShoulder1 = state.l1 ? 255 : 0;
 	PCTempJoyState.LeftShoulder2 = (int16)(state.l2 * 255.0f);
+	if (PCTempJoyState.LeftShoulder2 < TRIGGER_DEADZONE)
+		PCTempJoyState.LeftShoulder2 = 0;
 	PCTempJoyState.RightShock = state.r3 ? 255 : 0;
 	PCTempJoyState.RightShoulder1 = state.r1 ? 255 : 0;
 	PCTempJoyState.RightShoulder2 = (int16)(state.r2 * 255.0f);
+	if (PCTempJoyState.RightShoulder2 < TRIGGER_DEADZONE)
+		PCTempJoyState.RightShoulder2 = 0;
 	PCTempJoyState.Select = state.select ? 255 : 0;
 #ifdef REGISTER_START_BUTTON
 	PCTempJoyState.Start = state.start ? 255 : 0;
@@ -1779,6 +1787,162 @@ void CPad::AffectFromSdlGamepad(int32 player)
 }
 #endif
 
+int8 CPad::ms_nPreferredSetup = -1;
+
+void CPad::PickSetup(int16 setup)
+{
+	Mode = setup;
+	ms_nPreferredSetup = setup;
+}
+
+// What was picked in the menu goes before what the save has
+void CPad::LoadSetup(int16 setup)
+{
+	if (ms_nPreferredSetup >= 0 && ms_nPreferredSetup < NUM_SETUPS)
+		setup = ms_nPreferredSetup;
+	if (setup < 0 || setup >= NUM_SETUPS)
+		setup = 0;
+	Mode = setup;
+}
+
+// The original game and older versions of this one have no controls at all with a setup they don't know.
+// Nothing is lost, because the ini file has it.
+int16 CPad::GetSetupForSave(void)
+{
+	return Mode < SETUP_GTAIV ? Mode : 0;
+}
+
+// ---- Things that need more than the last two states of the controller
+
+#define HOLD_TIME 500				// ms, longer is a hold and not a press
+#define LOOK_BEHIND_DELAY 100		// ms, so the camera doesn't flip when going from one trigger to the other
+#define TARGET_SWITCH_STICK 64		// how far the right stick has to go to switch the target...
+#define TARGET_SWITCH_STICK_BACK 32	// ...and to come back before it can do it again
+
+// Tells short presses and holds apart. Everything is only true for one frame.
+struct CPadHoldButton
+{
+	bool down, used;
+	bool pressed, tapped, held;
+	uint32 downTime;
+
+	void Update(bool newDown, bool ignore);
+};
+
+void CPadHoldButton::Update(bool newDown, bool ignore)
+{
+	uint32 time = CTimer::GetTimeInMillisecondsPauseMode();
+	pressed = tapped = held = false;
+
+	if (newDown && !down) {
+		pressed = true;
+		used = false;
+		downTime = time;
+	} else if (newDown && !used && time - downTime >= HOLD_TIME) {
+		held = true;
+		used = true;
+	} else if (!newDown && down)
+		tapped = !used;
+	down = newDown;
+
+	if (ignore) {
+		pressed = tapped = held = false;
+		used = true;
+	}
+}
+
+static CPadHoldButton SelectButton;
+static CPadHoldButton DPadLeftButton;
+static CPadHoldButton DPadRightButton;
+
+enum
+{
+	TRIGGER_NONE,
+	TRIGGER_LEFT,
+	TRIGGER_RIGHT
+};
+
+static int8 FirstTrigger;	// the one that was down before the other
+static uint32 BothTriggersTime;
+static bool BothTriggersDown;
+static bool LookBehindTriggers;
+
+static int8 TargetSwitchSide;
+static bool TargetSwitchLeft;
+static bool TargetSwitchRight;
+
+// Triggers still down after leaving a car don't shoot or aim until they are pressed again
+static bool LeftTriggerFromCar;
+static bool RightTriggerFromCar;
+
+static bool IsDriving(void)
+{
+	return FindPlayerVehicle() || CWorld::Players[CWorld::PlayerInFocus].m_pRemoteVehicle;
+}
+
+static void UpdateGTAIVSetup(const CControllerState &state)
+{
+	LeftTriggerFromCar = state.LeftShoulder2 && (LeftTriggerFromCar || IsDriving());
+	RightTriggerFromCar = state.RightShoulder2 && (RightTriggerFromCar || IsDriving());
+
+	bool inMenu = FrontEndMenuManager.m_bMenuActive;
+	SelectButton.Update(state.Select != 0, inMenu);
+	DPadLeftButton.Update(state.DPadLeft != 0, inMenu);
+	DPadRightButton.Update(state.DPadRight != 0, inMenu);
+
+	// Look behind with both triggers. The one that was down first keeps working, the other one only turns the camera.
+	if (state.LeftShoulder2 && state.RightShoulder2) {
+		uint32 time = CTimer::GetTimeInMillisecondsPauseMode();
+		if (!BothTriggersDown) {
+			BothTriggersDown = true;
+			BothTriggersTime = time;
+		}
+		LookBehindTriggers = time - BothTriggersTime >= LOOK_BEHIND_DELAY;
+	} else {
+		BothTriggersDown = false;
+		LookBehindTriggers = false;
+		FirstTrigger = state.LeftShoulder2 ? TRIGGER_LEFT : state.RightShoulder2 ? TRIGGER_RIGHT : TRIGGER_NONE;
+	}
+
+	int16 stick = state.RightStickX;
+	int8 side = TargetSwitchSide;
+	if (stick <= -TARGET_SWITCH_STICK)
+		side = -1;
+	else if (stick >= TARGET_SWITCH_STICK)
+		side = 1;
+	else if (Abs(stick) < TARGET_SWITCH_STICK_BACK)
+		side = 0;
+	TargetSwitchLeft = side == -1 && TargetSwitchSide != -1;
+	TargetSwitchRight = side == 1 && TargetSwitchSide != 1;
+	TargetSwitchSide = side;
+}
+
+// Buttons that were pressed in the menu don't do anything in the game until they are released,
+// otherwise the back button would fire and the accept button would sprint.
+static void IgnoreMenuButtons(CControllerState &state)
+{
+	static int16 CControllerState::* const buttons[] = {
+		&CControllerState::Cross, &CControllerState::Circle, &CControllerState::Square, &CControllerState::Triangle,
+		&CControllerState::LeftShoulder1, &CControllerState::LeftShoulder2, &CControllerState::RightShoulder1, &CControllerState::RightShoulder2,
+		&CControllerState::LeftShock, &CControllerState::RightShock, &CControllerState::Select,
+		&CControllerState::DPadUp, &CControllerState::DPadDown, &CControllerState::DPadLeft, &CControllerState::DPadRight,
+	};
+	static bool wasDown[ARRAY_SIZE(buttons)];
+	static bool ignored[ARRAY_SIZE(buttons)];
+
+	for (int32 i = 0; i < ARRAY_SIZE(buttons); i++) {
+		bool down = state.*buttons[i] != 0;
+		if (!down)
+			ignored[i] = false;
+		else if (FrontEndMenuManager.m_bMenuActive) {
+			if (!wasDown[i])
+				ignored[i] = true;
+		} else if (ignored[i])
+			state.*buttons[i] = 0;
+		wasDown[i] = down;
+	}
+}
+
 void CPad::UpdatePads(void)
 {
 #ifndef GTA_PC_CONTROLS
@@ -1803,6 +1967,9 @@ void CPad::UpdatePads(void)
 #else
 	CapturePad(0);
 #endif
+
+	IgnoreMenuButtons(GetPad(0)->PCTempJoyState);
+	UpdateGTAIVSetup(GetPad(0)->PCTempJoyState);
 
 	// Improve keyboard input latency part 1
 #ifdef FIX_BUGS
@@ -2269,6 +2436,27 @@ CPad *CPad::GetPad(int32 pad)
 #define CURMODE (Mode)
 #endif
 
+bool CPad::IsUsingGTAIVSetup(void)
+{
+	return CURMODE == SETUP_GTAIV;
+}
+
+// In cars R2 is the accelerator. On foot it uses any weapon, Circle only fists and melee weapons.
+static bool IsGTAIVWeaponDown(const CControllerState &state)
+{
+	if ( IsDriving() )
+		return !!state.Circle;
+
+	if ( state.RightShoulder2 && !RightTriggerFromCar )
+		return true;
+
+	if ( !state.Circle )
+		return false;
+
+	CPlayerPed *player = FindPlayerPed();
+	return player && CWeaponInfo::GetWeaponInfo(player->GetWeapon()->m_eWeaponType)->m_eWeaponFire == WEAPON_FIRE_MELEE;
+}
+
 int16 CPad::GetSteeringLeftRight(void)
 {
 	if ( ArePlayerControlsDisabled() )
@@ -2296,6 +2484,7 @@ int16 CPad::GetSteeringLeftRight(void)
 
 		case 1:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			SteeringLeftRightBuffer[0] = NewState.LeftStickX;
 			value = SteeringLeftRightBuffer[DrunkDrivingBufferUsed];
@@ -2334,6 +2523,7 @@ int16 CPad::GetSteeringUpDown(void)
 
 		case 1:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return NewState.LeftStickY;
 
@@ -2354,6 +2544,7 @@ int16 CPad::GetCarGunUpDown(void)
 		case 0:
 		case 1:
 		case 2:
+		case SETUP_GTAIV:
 		{
 			return NewState.RightStickY;
 
@@ -2381,6 +2572,7 @@ int16 CPad::GetCarGunLeftRight(void)
 		case 0:
 		case 1:
 		case 2:
+		case SETUP_GTAIV:
 		{
 			return NewState.RightStickX;
 
@@ -2421,6 +2613,7 @@ int16 CPad::GetPedWalkLeftRight(void)
 
 		case 1:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return NewState.LeftStickX;
 
@@ -2454,6 +2647,7 @@ int16 CPad::GetPedWalkUpDown(void)
 
 		case 1:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return NewState.LeftStickY;
 
@@ -2484,6 +2678,7 @@ int16 CPad::GetAnalogueUpDown(void)
 
 		case 1:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return NewState.LeftStickY;
 
@@ -2514,6 +2709,7 @@ int16 CPad::GetAnalogueLeftRight(void)
 
 		case 1:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return NewState.LeftStickX;
 
@@ -2529,6 +2725,9 @@ bool CPad::GetLookLeft(void)
 	if ( ArePlayerControlsDisabled() )
 		return false;
 
+	if ( IsUsingGTAIVSetup() )
+		return !!(NewState.LeftShoulder1 && !NewState.RightShoulder1);
+
 	return !!(NewState.LeftShoulder2 && !NewState.RightShoulder2);
 }
 
@@ -2536,6 +2735,9 @@ bool CPad::GetLookRight(void)
 {
 	if ( ArePlayerControlsDisabled() )
 		return false;
+
+	if ( IsUsingGTAIVSetup() )
+		return !!(NewState.RightShoulder1 && !NewState.LeftShoulder1);
 
 	return !!(NewState.RightShoulder2 && !NewState.LeftShoulder2);
 }
@@ -2545,6 +2747,9 @@ bool CPad::GetLookBehindForCar(void)
 {
 	if ( ArePlayerControlsDisabled() )
 		return false;
+
+	if ( IsUsingGTAIVSetup() )
+		return LookBehindTriggers;
 
 	return !!(NewState.RightShoulder2 && NewState.LeftShoulder2);
 }
@@ -2586,6 +2791,7 @@ bool CPad::GetHorn(void)
 		}
 
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return !!NewState.LeftShock;
 
@@ -2625,6 +2831,7 @@ bool CPad::HornJustDown(void)
 		}
 
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return !!(NewState.LeftShock && !OldState.LeftShock);
 
@@ -2645,6 +2852,7 @@ bool CPad::GetCarGunFired(void)
 		case 0:
 		case 1:
 		case 2:
+		case SETUP_GTAIV:
 		{
 			return !!NewState.Circle;
 
@@ -2672,6 +2880,7 @@ bool CPad::CarGunJustDown(void)
 		case 0:
 		case 1:
 		case 2:
+		case SETUP_GTAIV:
 		{
 			return !!(NewState.Circle && !OldState.Circle);
 
@@ -2717,6 +2926,13 @@ int16 CPad::GetHandBrake(void)
 
 			break;
 		}
+
+		case SETUP_GTAIV:
+		{
+			return NewState.Cross;
+
+			break;
+		}
 	}
 
 	return 0;
@@ -2755,6 +2971,16 @@ int16 CPad::GetBrake(void)
 
 			break;
 		}
+
+		case SETUP_GTAIV:
+		{
+			if ( BothTriggersDown && FirstTrigger != TRIGGER_LEFT )
+				return 0;
+
+			return NewState.LeftShoulder2;
+
+			break;
+		}
 	}
 
 	return 0;
@@ -2774,6 +3000,7 @@ bool CPad::GetExitVehicle(void)
 		case 0:
 		case 1:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return !!NewState.Triangle;
 
@@ -2804,6 +3031,7 @@ bool CPad::ExitVehicleJustDown(void)
 		case 0:
 		case 1:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return !!(NewState.Triangle && !OldState.Triangle);
 
@@ -2849,6 +3077,13 @@ int32 CPad::GetWeapon(void)
 
 			break;
 		}
+
+		case SETUP_GTAIV:
+		{
+			return IsGTAIVWeaponDown(NewState) ? 255 : 0;
+
+			break;
+		}
 	}
 
 	return false;
@@ -2879,6 +3114,13 @@ bool CPad::WeaponJustDown(void)
 		case 3:
 		{
 			return !!(NewState.RightShoulder1 && !OldState.RightShoulder1);
+
+			break;
+		}
+
+		case SETUP_GTAIV:
+		{
+			return IsGTAIVWeaponDown(NewState) && !IsGTAIVWeaponDown(OldState);
 
 			break;
 		}
@@ -2920,6 +3162,16 @@ int16 CPad::GetAccelerate(void)
 
 			break;
 		}
+
+		case SETUP_GTAIV:
+		{
+			if ( BothTriggersDown && FirstTrigger != TRIGGER_RIGHT )
+				return 0;
+
+			return NewState.RightShoulder2;
+
+			break;
+		}
 	}
 
 	return 0;
@@ -2942,6 +3194,12 @@ bool CPad::CycleCameraModeJustDown(void)
 		case 1:
 		{
 			result = !!(NewState.DPadUp && !OldState.DPadUp);
+
+			break;
+		}
+		case SETUP_GTAIV:
+		{
+			result = SelectButton.tapped;
 
 			break;
 		}
@@ -2991,6 +3249,13 @@ bool CPad::CycleCameraModeUpJustDown(void)
 
 			break;
 		}
+
+		case SETUP_GTAIV:
+		{
+			return SelectButton.tapped; // holding it is for replays
+
+			break;
+		}
 	}
 
 	return false;
@@ -3003,6 +3268,7 @@ bool CPad::CycleCameraModeDownJustDown(void)
 		case 0:
 		case 2:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return false;
 
@@ -3064,6 +3330,9 @@ bool CPad::CycleWeaponLeftJustDown(void)
 	if ( ArePlayerControlsDisabled() )
 		return false;
 
+	if ( IsUsingGTAIVSetup() )
+		return !!(NewState.DPadLeft && !OldState.DPadLeft);
+
 	return !!(NewState.LeftShoulder2 && !OldState.LeftShoulder2);
 }
 
@@ -3071,6 +3340,9 @@ bool CPad::CycleWeaponRightJustDown(void)
 {
 	if ( ArePlayerControlsDisabled() )
 		return false;
+
+	if ( IsUsingGTAIVSetup() )
+		return !!(NewState.DPadRight && !OldState.DPadRight);
 
 	return !!(NewState.RightShoulder2 && !OldState.RightShoulder2);
 }
@@ -3094,6 +3366,13 @@ bool CPad::GetTarget(void)
 		case 3:
 		{
 			return !!NewState.LeftShoulder1;
+
+			break;
+		}
+
+		case SETUP_GTAIV:
+		{
+			return NewState.LeftShoulder2 && !LeftTriggerFromCar;
 
 			break;
 		}
@@ -3124,6 +3403,13 @@ bool CPad::TargetJustDown(void)
 
 			break;
 		}
+
+		case SETUP_GTAIV:
+		{
+			return !!(NewState.LeftShoulder2 && !OldState.LeftShoulder2);
+
+			break;
+		}
 	}
 
 	return false;
@@ -3138,6 +3424,7 @@ bool CPad::CollectPickupJustDown(void)
 	{
 		case 0:
 		case 1:
+		case SETUP_GTAIV:
 		{
 			return !!(NewState.LeftShoulder1 && !OldState.LeftShoulder1);
 
@@ -3187,6 +3474,7 @@ bool CPad::GetSprint(void)
 		case 0:
 		case 1:
 		case 3:
+		case SETUP_GTAIV:
 		{
 			return !!NewState.Cross;
 
@@ -3209,6 +3497,9 @@ bool CPad::ShiftTargetLeftJustDown(void)
 	if ( ArePlayerControlsDisabled() )
 		return false;
 
+	if ( IsUsingGTAIVSetup() )
+		return TargetSwitchLeft;
+
 	return !!(NewState.LeftShoulder2 && !OldState.LeftShoulder2);
 }
 
@@ -3216,6 +3507,9 @@ bool CPad::ShiftTargetRightJustDown(void)
 {
 	if ( ArePlayerControlsDisabled() )
 		return false;
+
+	if ( IsUsingGTAIVSetup() )
+		return TargetSwitchRight;
 
 	return !!(NewState.LeftShoulder1 && !OldState.LeftShoulder1) || !!(NewState.RightShoulder2 && !OldState.RightShoulder2);
 }
@@ -3360,10 +3654,19 @@ bool CPad::ForceCameraBehindPlayer(void)
 
 			break;
 		}
+
+		case SETUP_GTAIV:
+		{
+			return !!NewState.RightShoulder1;
+
+			break;
+		}
 	}
 
 	return false;
 }
+
+#define SNIPER_ZOOM_STICK 64
 
 bool CPad::SniperZoomIn(void)
 {
@@ -3384,6 +3687,13 @@ bool CPad::SniperZoomIn(void)
 		case 2:
 		{
 			return !!NewState.Triangle;
+
+			break;
+		}
+
+		case SETUP_GTAIV:
+		{
+			return NewState.LeftStickY < -SNIPER_ZOOM_STICK;
 
 			break;
 		}
@@ -3414,9 +3724,102 @@ bool CPad::SniperZoomOut(void)
 
 			break;
 		}
+
+		case SETUP_GTAIV:
+		{
+			return NewState.LeftStickY > SNIPER_ZOOM_STICK;
+
+			break;
+		}
 	}
 
 	return false;
+}
+
+// Has to be the horn in the other setups, because R3 is only for sub-missions there
+bool CPad::HydraulicsJustDown(void)
+{
+	if ( ArePlayerControlsDisabled() )
+		return false;
+
+	if ( IsUsingGTAIVSetup() )
+		return !!(NewState.RightShock && !OldState.RightShock);
+
+	return HornJustDown();
+}
+
+bool CPad::ToggleReplayJustDown(void)
+{
+	return IsUsingGTAIVSetup() && SelectButton.held;
+}
+
+// Stations change right away, unless holding the button could mean something else
+int32 CPad::GetRadioChange(bool canSkipTrack)
+{
+	if ( ArePlayerControlsDisabled() || !IsUsingGTAIVSetup() )
+		return RADIO_NO_CHANGE;
+
+	if ( canSkipTrack )
+	{
+		if ( DPadRightButton.tapped )
+			return RADIO_NEXT_STATION;
+		if ( DPadLeftButton.tapped )
+			return RADIO_PREV_STATION;
+		if ( DPadRightButton.held )
+			return RADIO_NEXT_TRACK;
+		if ( DPadLeftButton.held )
+			return RADIO_PREV_TRACK;
+	}
+	else
+	{
+		if ( DPadRightButton.pressed )
+		{
+			DPadRightButton.used = true;
+			return RADIO_NEXT_STATION;
+		}
+		if ( DPadLeftButton.pressed )
+		{
+			DPadLeftButton.used = true;
+			return RADIO_PREV_STATION;
+		}
+	}
+
+	return RADIO_NO_CHANGE;
+}
+
+// Scripts read buttons and not actions, and only know the original setups. They are told that this is the first one
+// and get the button that does the same thing.
+int16 CPad::GetStateForScript(uint16 button)
+{
+	enum { L1 = 4, L2, R1, R2, SQUARE = 14, TRIANGLE, CROSS, CIRCLE };
+
+	if ( !IsUsingGTAIVSetup() || ArePlayerControlsDisabled() )
+		return -1;
+
+	if ( IsDriving() )
+	{
+		switch (button)
+		{
+			case L1: return Max(NewState.DPadLeft, NewState.DPadRight);	// radio
+			case L2: return NewState.LeftShoulder1;						// look left
+			case R1: return NewState.Cross;								// handbrake
+			case R2: return NewState.RightShoulder1;					// look right
+			case SQUARE: return GetBrake();
+			case CROSS: return GetAccelerate();
+		}
+	}
+	else
+	{
+		switch (button)
+		{
+			case L2: return NewState.DPadLeft;			// previous weapon
+			case R1: return NewState.LeftShoulder2;		// target
+			case R2: return NewState.DPadRight;			// next weapon
+			case CIRCLE: return Max(NewState.RightShoulder2, NewState.Circle); // attack
+		}
+	}
+
+	return -1;
 }
 
 #undef CURMODE
@@ -3425,6 +3828,11 @@ int16 CPad::SniperModeLookLeftRight(void)
 {
 	int16 axis = NewState.LeftStickX;
 	int16 dpad = (NewState.DPadRight - NewState.DPadLeft) / 2;
+
+	if ( IsUsingGTAIVSetup() ) {
+		axis = NewState.RightStickX;
+		dpad = 0;
+	}
 
 	if ( Abs(axis) > Abs(dpad) ) {
 		if ( Abs(axis) > 35.0f ) {
@@ -3438,7 +3846,7 @@ int16 CPad::SniperModeLookLeftRight(void)
 
 int16 CPad::SniperModeLookUpDown(void)
 {
-	int16 axis = NewState.LeftStickY;
+	int16 axis = IsUsingGTAIVSetup() ? NewState.RightStickY : NewState.LeftStickY;
 	int16 dpad;
 
 #ifdef FIX_BUGS
@@ -3450,6 +3858,8 @@ int16 CPad::SniperModeLookUpDown(void)
 	} else {
 		dpad = (NewState.DPadUp - NewState.DPadDown) / 2;
 	}
+	if ( IsUsingGTAIVSetup() )
+		dpad = 0;
 
 	if ( Abs(axis) > Abs(dpad) ) {
 	    if ( Abs(axis) > 35.0f ) {

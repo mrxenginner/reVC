@@ -753,6 +753,18 @@ cSampleManager::IsMP3RadioChannelAvailable(void)
 	return nNumMP3s != 0;
 }
 
+void
+cSampleManager::SkipMP3Track(bool8 bForward)
+{
+	if ( !_bIsMp3Active || nNumMP3s == 0 )
+		return;
+
+	// Starting the MP3 player while it's active goes to the next track
+	if ( !bForward )
+		_CurMP3Index = (_CurMP3Index + 2 * nNumMP3s - 2) % nNumMP3s;
+	StartStreamedFile(STREAMED_SOUND_RADIO_MP3_PLAYER, 0);
+}
+
 
 void cSampleManager::ReleaseDigitalHandle(void)
 {

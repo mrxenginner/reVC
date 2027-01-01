@@ -610,8 +610,27 @@ cMusicManager::ServiceGameMode()
 						RadioStaticCounter = 0;
 					}
 				}
+#ifdef GTAIV_PAD_SETUP
+				else if (vehicle && !UsesPoliceRadio(vehicle) && !UsesTaxiRadio(vehicle)) {
+					// Hold only means something while user tracks play
+					bool canSkipTrack = m_bRadioStreamReady && gRetuneCounter == 0 && m_nAnnouncement == NO_TRACK
+						&& m_nPlayingTrack == STREAMED_SOUND_RADIO_MP3_PLAYER && m_nFrontendTrack == STREAMED_SOUND_RADIO_MP3_PLAYER;
+					int32 change = CPad::GetPad(0)->GetRadioChange(canSkipTrack);
+					if (change == CPad::RADIO_NEXT_STATION || change == CPad::RADIO_PREV_STATION) {
+						gNumRetunePresses += change == CPad::RADIO_NEXT_STATION ? 1 : -1;
+						gRetuneCounter = RETUNE_TIME;
+						RadioStaticCounter = 0;
+						int32 station = gNumRetunePresses + vehicle->m_nRadioStation;
+						while (station < 0) station += NUM_RADIOS + 1;
+						while (station >= NUM_RADIOS + 1) station -= NUM_RADIOS + 1;
+						if (!DMAudio.IsMP3RadioChannelAvailable() && station == USERTRACK)
+							gNumRetunePresses += change == CPad::RADIO_NEXT_STATION ? 1 : -1;
+					} else if (change != CPad::RADIO_NO_CHANGE)
+						SampleManager.SkipMP3Track(change == CPad::RADIO_NEXT_TRACK);
+				}
+#endif
 #ifdef RADIO_SCROLL_TO_PREV_STATION
-				else if(!CPad::GetPad(0)->ArePlayerControlsDisabled() && (CPad::GetPad(0)->GetMouseWheelDownJustDown() || CPad::GetPad(0)->GetMouseWheelUpJustDown()) && vehicle) {
+				if(!CPad::GetPad(0)->ArePlayerControlsDisabled() && (CPad::GetPad(0)->GetMouseWheelDownJustDown() || CPad::GetPad(0)->GetMouseWheelUpJustDown()) && vehicle) {
 					if(!UsesPoliceRadio(vehicle) && !UsesTaxiRadio(vehicle)) {
 						int scrollNext = ControlsManager.GetControllerKeyAssociatedWithAction(VEHICLE_CHANGE_RADIO_STATION, MOUSE);
 						int scrollPrev = scrollNext == rsMOUSEWHEELUPBUTTON ? rsMOUSEWHEELDOWNBUTTON

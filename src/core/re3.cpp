@@ -652,6 +652,12 @@ bool LoadINISettings()
 	ReadIniIfExists("Controller", "InvertMouseVertically", &MousePointerStateHelper.bInvertVertically);
 	ReadIniIfExists("Controller", "DisableMouseSteering", &CVehicle::m_bDisableMouseSteering);
 	ReadIniIfExists("Controller", "Vibration", &FrontEndMenuManager.m_PrefsUseVibration);
+#ifdef GAMEPAD_MENU
+	// Same number as in the menu
+	int8 setup;
+	if (ReadIniIfExists("Controller", "Setup", &setup, 1, CPad::NUM_SETUPS))
+		CPad::GetPad(0)->PickSetup(setup - 1);
+#endif
 	ReadIniClamped("Audio", "SfxVolume", &FrontEndMenuManager.m_PrefsSfxVolume, 0, INT8_MAX);
 	ReadIniClamped("Audio", "MusicVolume", &FrontEndMenuManager.m_PrefsMusicVolume, 0, INT8_MAX);
 	ReadIniClamped("Audio", "MP3BoostVolume", &FrontEndMenuManager.m_PrefsMP3BoostVolume, 0, INT8_MAX);
@@ -821,6 +827,13 @@ void SaveINISettings()
 	StoreIni("Controller", "InvertMouseVertically", MousePointerStateHelper.bInvertVertically);
 	StoreIni("Controller", "DisableMouseSteering", CVehicle::m_bDisableMouseSteering);
 	StoreIni("Controller", "Vibration", FrontEndMenuManager.m_PrefsUseVibration);
+#ifdef GAMEPAD_MENU
+	// Until one is picked in the menu it's up to the save, as before
+	if (CPad::ms_nPreferredSetup >= 0)
+		StoreIni("Controller", "Setup", (int8)(CPad::ms_nPreferredSetup + 1));
+	else
+		cfg["Controller"].remove("Setup");
+#endif
 	StoreIni("Audio", "SfxVolume", FrontEndMenuManager.m_PrefsSfxVolume);
 	StoreIni("Audio", "MusicVolume", FrontEndMenuManager.m_PrefsMusicVolume);
 	StoreIni("Audio", "MP3BoostVolume", FrontEndMenuManager.m_PrefsMP3BoostVolume);
