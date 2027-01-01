@@ -83,7 +83,8 @@ CAiming::GetDefault(const void *setting, float &value)
 {
 	if (setting == &ms_nMode)
 		value = MODE_ASSISTED;
-	else if (setting == &ms_bBloom || setting == &ms_bHitmarkers || setting == &ms_bSmartSwitching || setting == &ms_bFriction)
+	else if (setting == &ms_bBloom || setting == &ms_bHitmarkers || setting == &ms_bSmartSwitching || setting == &ms_bFriction ||
+	         setting == &CSAControls::ms_bFreeAimDriveBy)
 		value = 1.0f;
 	else if (setting == &ms_bHitmarkerSound || setting == &ms_bFrictionInFreeMode)
 		value = 0.0f;

@@ -83,6 +83,7 @@ bool CSAControls::ms_bFreeAiming;
 uint32 CSAControls::ms_nDriveByTime;
 bool CSAControls::ms_bDriveByLeft;
 int8 CSAControls::ms_nControlStyle = CCamera::STYLE_VC;
+bool CSAControls::ms_bFreeAimDriveBy = true;
 float CSAControls::ms_fTargetHeight = PED_HEIGHT;
 float CSAControls::ms_fTargetZ;
 
@@ -225,7 +226,7 @@ bool
 CSAControls::GetDriveByAngle(CVehicle *vehicle, float &angle)
 {
 	const CCam &cam = TheCamera.Cams[TheCamera.ActiveCam];
-	if (ms_nControlStyle != CCamera::STYLE_SA || !CCamera::IsFreeCam() || TheCamera.m_bObbeCinematicCarCamOn ||
+	if (!ms_bFreeAimDriveBy || ms_nControlStyle != CCamera::STYLE_SA || !CCamera::IsFreeCam() || TheCamera.m_bObbeCinematicCarCamOn ||
 	    cam.Mode != CCam::MODE_CAM_ON_A_STRING && cam.Mode != CCam::MODE_BEHINDBOAT || cam.DirectionWasLooking != LOOKING_FORWARD)
 		return false;
 	if (vehicle->pDriver != FindPlayerPed() || vehicle->GetVehicleAppearance() == VEHICLE_APPEARANCE_HELI ||

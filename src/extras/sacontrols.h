@@ -30,6 +30,7 @@ class CSAControls
 	static bool GetDriveByAngle(CVehicle *vehicle, float &angle);
 public:
 	static int8 ms_nControlStyle;
+	static bool ms_bFreeAimDriveBy;				// otherwise look left or right and shoot there, as in the original game
 	static float ms_fAim;					// 0.0 = not aiming, 1.0 = over the shoulder
 	static float ms_fTargetHeight;
 	static float ms_fTargetZ;

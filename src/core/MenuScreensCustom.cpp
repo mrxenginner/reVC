@@ -1257,6 +1257,7 @@ CMenuScreenCustom aScreens[] = {
 	// MENUPAGE_AIMING
 	{ "FPA_SET", MENUPAGE_CONTROLLER_PC, new CCustomScreenLayout({40, 82, 22, true, true}), nil,
 		AIM_SELECT("FPA_MOD", &CAiming::ms_nMode, "AimMode", aimModes)
+		AIM_SELECT("FPA_DRV", &CSAControls::ms_bFreeAimDriveBy, "FreeAimDriveBy", off_on)
 		AIM_SELECT("FPA_SWT", &CAiming::ms_bSmartSwitching, "SmartTargetSwitching", off_on)
 		AIM_SELECT("FPA_FRC", &CAiming::ms_bFriction, "AimFriction", off_on)
 		MENUACTION_CFO_SLIDER, "FPA_FRS", { new CCFOSlider(&CAiming::ms_fFrictionStrength, "Aiming", "AimFrictionStrength", 0.0f, 1.0f) }, 0, 0, MENUALIGN_LEFT,

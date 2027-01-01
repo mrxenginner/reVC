@@ -156,6 +156,7 @@ static SettingsText aTexts[] = {
 	{ "FPA_MD0", "CLASSIC LOCK-ON" },
 	{ "FPA_MD1", "ASSISTED FREE AIM" },
 	{ "FPA_MD2", "FULL FREE AIM" },
+	{ "FPA_DRV", "FREE AIM DRIVE-BY" },
 	{ "FPA_SWT", "SMART TARGET SWITCHING" },
 	{ "FPA_FRC", "AIM FRICTION" },
 	{ "FPA_FRS", "AIM FRICTION STRENGTH" },
@@ -439,6 +440,7 @@ static const SettingsDescription aDescriptions[] = {
 #ifdef MODERN_AIMING
 	{ "FPA_SET", SETTING_NOTAG, 0, 0, 0, "Lock-on or free aim, aim friction, the crosshair and hitmarkers." },
 	{ "FPA_MOD", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Free aim needs San Andreas for both camera and aiming style." },
+	{ "FPA_DRV", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shoots at the crosshair from vehicles. Off: look left or right, then fire." },
 	{ "FPA_SWT", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Flick the right stick to lock on to the next threat on that side." },
 	{ "FPA_FRC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Slows the stick a little while the crosshair is on a threat." },
 	{ "FPA_FRS", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How much slower that is." },
