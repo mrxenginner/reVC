@@ -30,6 +30,7 @@
 #include <condition_variable>
 #include "MusicManager.h"
 #include "stream.h"
+#include "outputmode.h"
 
 std::thread	gAudioThread;
 std::mutex gAudioThreadQueueMutex;
@@ -1470,9 +1471,28 @@ void CStream::SetVolume(uint32 nVol)
 	SetGain(ALfloat(nVol) / MAX_VOLUME);
 }
 
+#ifdef AUDIO_OUTPUT_MODES
+// Fully left is at the left front speaker, and not beside the player
+static float GetStreamAngle(int pan)
+{
+	return (pan - 63) / 64.0f * DEGTORAD(30.0f);
+}
+#endif
+
 void CStream::SetPan(uint8 nPan)
 {
 	int iPan = nPan;
+#ifdef AUDIO_OUTPUT_MODES
+	if ( COutputMode::HasDirections() )
+	{
+		float left = GetStreamAngle(Clamp(iPan - 63, 0, 63));
+		float right = GetStreamAngle(Clamp(iPan + 64, 64, 127));
+		SetPosition(0, Sin(left), 0.0f, -Cos(left));
+		SetPosition(1, Sin(right), 0.0f, -Cos(right));
+		m_nPan = nPan;
+		return;
+	}
+#endif
 	iPan = Clamp(iPan - 63, 0, 63);
 	SetPosition(0, (iPan - 63) / 64.0f, 0.0f, -Sqrt(1.0f - SQR((iPan - 63) / 64.0f)));
 

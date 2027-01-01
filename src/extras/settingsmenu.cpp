@@ -28,6 +28,7 @@
 #include "postprocessing.h"
 #include "renderscale.h"
 #include "hdr.h"
+#include "oal/outputmode.h"
 #include "custompipes.h"
 
 #define MENU_X_LEFT_ALIGNED(x) SCALE_AND_CENTER_X(x)
@@ -272,6 +273,10 @@ static SettingsText aModernTexts[] = {
 	{ "FET_MST", "MOUSE STEERING" },
 	{ "FEA_SFX", "EFFECTS VOLUME" },
 	{ "FEA_3DH", "AUDIO DEVICE" },
+#ifdef AUDIO_OUTPUT_MODES
+	{ "FEA_OUT", "SOUND OUTPUT" },
+	{ "FEA_EFX", "EFX REVERB" },
+#endif
 	{ "FEA_SPK", "SPEAKER SETUP" },
 	{ "FEA_RAD", "RESTART AUDIO DEVICE" },
 	{ "FET_DAM", "ENVIRONMENTAL REVERB" },
@@ -309,6 +314,7 @@ struct SettingsDescription
 	uint8 cpu;
 	uint8 vram;
 	const char *text;
+	const char *(*getText)(void);	// if it depends on the value
 };
 
 // Costs are estimates from what the code does with the setting, compared to the rest of this game.
@@ -452,6 +458,11 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEA_SFX", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Volume of voices, cars, weapons and the city." },
 	{ "FEA_MPB", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Makes your own MP3 station louder." },
 	{ "FEA_3DH", SETTING_APPLY, COST_NONE, COST_LOW, COST_NONE, "The device that plays the game's sound." },
+#ifdef AUDIO_OUTPUT_MODES
+	// Each mode has its own text
+	{ "FEA_OUT", SETTING_LIVE, COST_NONE, COST_LOW, COST_NONE, nil, COutputMode::GetModeDescription },
+	{ "FEA_EFX", SETTING_LIVE, COST_NONE, COST_LOW, COST_NONE, nil, COutputMode::GetEffectsDescription },
+#endif
 #ifdef AUDIO_OAL
 	{ "FEA_SPK", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Not used by this version: OpenAL follows your system's speaker setup." },
 #else
@@ -752,9 +763,33 @@ CanChangeVideo(void)
 
 // ---- Reading and writing the value of any option
 
+#ifdef AUDIO_OUTPUT_MODES
+static bool
+IsSoundOutputEntry(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	return entry.m_Action == MENUACTION_CFO_DYNAMIC && entry.m_CFODynamic->drawFunc == COutputMode::DrawMode;
+}
+
+static bool
+IsReverbEntry(const CMenuScreenCustom::CMenuEntry &entry)
+{
+	return entry.m_Action == MENUACTION_CFO_DYNAMIC && entry.m_CFODynamic->drawFunc == COutputMode::DrawEffects;
+}
+#endif
+
 static bool
 GetValue(const CMenuScreenCustom::CMenuEntry &entry, float &value)
 {
+#ifdef AUDIO_OUTPUT_MODES
+	if (IsSoundOutputEntry(entry)) {
+		value = COutputMode::ms_nMode;
+		return true;
+	}
+	if (IsReverbEntry(entry)) {
+		value = COutputMode::GetEffects();
+		return true;
+	}
+#endif
 #ifdef DISPLAY_OPTIONS
 	if (IsVSyncEntry(entry)) {
 		value = CDisplayOptions::GetVSync();
@@ -795,6 +830,17 @@ SetValue(CMenuScreenCustom::CMenuEntry &entry, float value)
 	float oldValue;
 	if (!GetValue(entry, oldValue) || oldValue == value)
 		return;
+
+#ifdef AUDIO_OUTPUT_MODES
+	if (IsSoundOutputEntry(entry)) {
+		COutputMode::SetMode(value);
+		return;
+	}
+	if (IsReverbEntry(entry)) {
+		COutputMode::SetEffects(value);
+		return;
+	}
+#endif
 
 #ifdef DISPLAY_OPTIONS
 	if (IsVSyncEntry(entry)) {
@@ -1696,7 +1742,7 @@ CSettingsMenu::DrawDescription(void)
 
 	int32 alpha = FrontEndMenuManager.FadeIn(255);
 	SetFont(FONT_STANDARD, SMALLTEXT_X_SCALE, SMALLTEXT_Y_SCALE, CRGBA(255, 255, 255, 255), alpha, true);
-	PrintAscii(MENU_X_LEFT_ALIGNED(DESCRIPTION_X), MENU_Y(DESCRIPTION_Y), description->text);
+	PrintAscii(MENU_X_LEFT_ALIGNED(DESCRIPTION_X), MENU_Y(DESCRIPTION_Y), description->getText ? description->getText() : description->text);
 #ifdef EXTRA_SETTINGS
 	DrawSliderNumber(entry, alpha);
 #endif

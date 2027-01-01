@@ -493,6 +493,7 @@ static_assert(false, "SUPPORT_XBOX_SCRIPT and SUPPORT_MOBILE_SCRIPT are mutually
 #define MULTITHREADED_AUDIO // for streams. requires C++11 or later
 #if defined(AUDIO_OAL) && !defined(GTA_HANDHELD)
 #define AUDIO_DEVICE_RECOVERY // sound moves to the new output device if it's changed, unplugged or gone after sleep. needs MULTITHREADED_AUDIO
+#define AUDIO_OUTPUT_MODES // headphones, 5.1, 7.1 and the kind of reverb can be chosen, see outputmode.h. needs AUDIO_DEVICE_RECOVERY
 #endif
 
 #ifdef AUDIO_OPUS

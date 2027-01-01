@@ -37,6 +37,7 @@
 #include "sampman.h"
 #include "settingsmenu.h"
 #include "padsettings.h"
+#include "oal/outputmode.h"
 #include "padtester.h"
 #include "displayoptions.h"
 
@@ -5292,6 +5293,10 @@ CMenuManager::ProcessUserInput(uint8 goDown, uint8 goUp, uint8 optionSelected, u
 					m_PrefsMP3BoostVolume = 0;
 					m_PrefsStereoMono = 1;
 					m_PrefsSpeakers = 0;
+#ifdef AUDIO_OUTPUT_MODES
+					COutputMode::SetMode(COutputMode::MODE_AUTO);
+					COutputMode::SetEffects(COutputMode::EFFECTS_REVERB);
+#endif
 					DMAudio.SetMP3BoostVolume(m_PrefsMP3BoostVolume);
 					DMAudio.SetMusicMasterVolume(m_PrefsMusicVolume);
 					DMAudio.SetEffectsMasterVolume(m_PrefsSfxVolume);

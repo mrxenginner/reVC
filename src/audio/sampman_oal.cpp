@@ -45,6 +45,7 @@
 #ifdef AUDIO_DEVICE_RECOVERY
 #include <chrono>
 #include "oal/audiodevice.h"
+#include "oal/outputmode.h"
 #endif
 
 #include "AudioManager.h"
@@ -158,7 +159,11 @@ bool IsFXSupported()
 
 void EAX_SetAll(const EAXLISTENERPROPERTIES *allparameters)
 {
+#ifdef AUDIO_OUTPUT_MODES
+	if ( usingEAX || usingEAX3 || COutputMode::ms_bEaxReverb )
+#else
 	if ( usingEAX || usingEAX3 )
+#endif
 		EAX3_Set(ALEffect, allparameters);
 	else
 		EFX_Set(ALEffect, allparameters);
@@ -1003,6 +1008,9 @@ SwitchDevice(const CAudioDevice::Output &output, bool silent, bool oldIsAlive)
 	ALContext = output.context;
 	alcMakeContextCurrent(ALContext);
 	CAudioDevice::CloseLater(old);
+#ifdef AUDIO_OUTPUT_MODES
+	COutputMode::DeviceChanged(silent ? NULL : ALDevice);
+#endif
 
 	CreateALObjects();
 	curprovider = -1;
@@ -1187,8 +1195,17 @@ cSampleManager::Initialise(void)
 		
 		ALDevice  = alcOpenDevice(providers[index].id);
 #ifdef AUDIO_DEVICE_RECOVERY
+#ifdef AUDIO_OUTPUT_MODES
+		ALCint modeAttr[COutputMode::MAX_ATTRIBUTES];
+		if ( ALDevice != NULL )
+		{
+			COutputMode::GetAttributes(ALDevice, modeAttr);
+			ALContext = alcCreateContext(ALDevice, modeAttr);
+		}
+#else
 		if ( ALDevice != NULL )
 			ALContext = alcCreateContext(ALDevice, attr);
+#endif
 
 		// The game can start without a device, and uses the first one that comes
 		gbSilentDevice = false;
@@ -1208,6 +1225,9 @@ cSampleManager::Initialise(void)
 			ALContext = silent.context;
 			gbSilentDevice = true;
 		}
+#ifdef AUDIO_OUTPUT_MODES
+		COutputMode::DeviceChanged(gbSilentDevice ? NULL : ALDevice);
+#endif
 #else
 		ASSERT(ALDevice != NULL);
 		
@@ -1775,6 +1795,8 @@ bool8 cSampleManager::UpdateReverb(void)
 	
 #ifdef JUICY_OAL
 	if ( usingEAX3 || _usingEFX )
+#elif defined(AUDIO_OUTPUT_MODES)
+	if ( usingEAX3 || COutputMode::ms_bEaxReverb )
 #else
 	if ( usingEAX3 )
 #endif
@@ -1810,6 +1832,22 @@ bool8 cSampleManager::UpdateReverb(void)
 	
 	return TRUE;
 }
+
+#ifdef AUDIO_OUTPUT_MODES
+void
+cSampleManager::UpdateReverbType(void)
+{
+	if ( !_bSampmanInitialised || !IsFXSupported() || curprovider == -1 )
+		return;
+
+	if ( COutputMode::ms_bEaxReverb )
+		EAX_SetAll(&StartEAX3);
+	else
+		EAX_SetAll(&EAX30_ORIGINAL_PRESETS[EAX_ENVIRONMENT_CAVE]);
+	alAuxiliaryEffectSloti(ALEffectSlot, AL_EFFECTSLOT_EFFECT, ALEffect);
+	_fPrevEaxRatioDestination = -1.0f; // so that UpdateReverb sets it again
+}
+#endif
 
 void
 cSampleManager::SetChannelReverbFlag(uint32 nChannel, bool8 nReverbFlag)

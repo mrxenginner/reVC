@@ -99,6 +99,7 @@ mysrand(unsigned int seed)
 #include "settingsmenu.h"
 #include "extrasettings.h"
 #include "padsettings.h"
+#include "oal/outputmode.h"
 #include "displayoptions.h"
 #include "hdr.h"
 #include "motionvectors.h"
@@ -669,6 +670,10 @@ bool LoadINISettings()
 	ReadIniIfExists("Audio", "Provider", &FrontEndMenuManager.m_nPrefsAudio3DProviderIndex);
 #endif
 	ReadIniIfExists("Audio", "DynamicAcoustics", &FrontEndMenuManager.m_PrefsDMA, 0, 1);
+#ifdef AUDIO_OUTPUT_MODES
+	ReadIniIfExists("Audio", "OutputMode", &COutputMode::ms_nMode, 0, COutputMode::NUM_MODES - 1);
+	ReadIniIfExists("Audio", "EAXReverb", &COutputMode::ms_bEaxReverb);
+#endif
 	ReadIniClamped("Display", "Brightness", &FrontEndMenuManager.m_PrefsBrightness, 0, 512);
 	ReadIniClamped("Display", "DrawDistance", &FrontEndMenuManager.m_PrefsLOD, 0.5f, 10.0f);
 	ReadIniIfExists("Display", "Subtitles", &FrontEndMenuManager.m_PrefsShowSubtitles, 0, 1);
@@ -857,6 +862,10 @@ void SaveINISettings()
 	StoreIni("Audio", "Provider", FrontEndMenuManager.m_nPrefsAudio3DProviderIndex);
 #endif
 	StoreIni("Audio", "DynamicAcoustics", FrontEndMenuManager.m_PrefsDMA);
+#ifdef AUDIO_OUTPUT_MODES
+	StoreIni("Audio", "OutputMode", COutputMode::ms_nMode);
+	StoreIni("Audio", "EAXReverb", COutputMode::ms_bEaxReverb);
+#endif
 	StoreIni("Display", "Brightness", FrontEndMenuManager.m_PrefsBrightness);
 	StoreIni("Display", "DrawDistance", FrontEndMenuManager.m_PrefsLOD);
 	StoreIni("Display", "Subtitles", FrontEndMenuManager.m_PrefsShowSubtitles);

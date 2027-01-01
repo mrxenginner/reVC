@@ -15,6 +15,7 @@
 
 #include "sampman.h"
 #include "audiodevice.h"
+#include "outputmode.h"
 
 #define SILENT_FREQUENCY 22050
 #define MAX_SILENT_FRAMES (SILENT_FREQUENCY / 4)	// as long as one buffer of a stream
@@ -116,15 +117,22 @@ Close(const CAudioDevice::Output &output)
 bool
 CAudioDevice::Open(Output &output)
 {
+#ifndef AUDIO_OUTPUT_MODES
 	ALCint attributes[] = {
 		ALC_FREQUENCY, MAX_FREQ,
 		ALC_MONO_SOURCES, MAX_DIGITAL_MIXER_CHANNELS - MAX2DCHANNELS,
 		ALC_STEREO_SOURCES, MAX2DCHANNELS,
 		0,
 	};
+#endif
 
 	output.context = nil;
 	output.device = alcOpenDevice(nil); // whatever is the default now
+#ifdef AUDIO_OUTPUT_MODES
+	ALCint attributes[COutputMode::MAX_ATTRIBUTES];
+	if (output.device)
+		COutputMode::GetAttributes(output.device, attributes);
+#endif
 	if (output.device)
 		output.context = alcCreateContext(output.device, attributes);
 	if (output.context)

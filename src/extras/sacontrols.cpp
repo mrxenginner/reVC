@@ -517,7 +517,7 @@ CCam::Process_FollowPed_SA(const CVector &CameraTarget, float TargetOrientation,
 		CSAControls::ProcessLook(look ? pad->NewState.RightStickX : 0, look ? pad->NewState.RightStickY : 0, look && !pad->ArePlayerControlsDisabled(), FOV, yaw, pitch);
 	}
 #ifdef MODERN_AIMING
-	CAiming::ProcessSnap(*this, ped, !disabled && !fading && CSAControls::CanFreeAim() && !ped->m_pPointGunAt && CSAControls::IsAiming(ped), yaw, pitch);
+	CAiming::ProcessSnap(*this, FindPlayerPed(), ped == FindPlayerPed() && !disabled && !fading && CSAControls::CanFreeAim() && !ped->m_pPointGunAt && CSAControls::IsAiming(ped), yaw, pitch);
 #endif
 	CEntity *lockedOn = CCamera::m_bUseMouse3rdPerson && !CSAControls::CanFreeAim() ? nil : ped->m_pPointGunAt;
 	if(lockedOn && !disabled){

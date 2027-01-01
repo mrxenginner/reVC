@@ -2,6 +2,7 @@
 
 #ifdef AUDIO_OAL
 #include "channel.h"
+#include "outputmode.h"
 #include "sampman.h"
 
 #ifndef _WIN32
@@ -223,6 +224,13 @@ void CChannel::SetPosition(float x, float y, float z)
 {
 	if ( !HasSource() ) return;
 	Position[0] = x; Position[1] = y; Position[2] = z;
+#ifdef AUDIO_OUTPUT_MODES
+	// Listener's orientation doesn't count for relative sources, so Y is up and -Z is the front.
+	// The game's own order makes no difference between front and behind, but stereo doesn't either.
+	if ( COutputMode::HasDirections() )
+		alSource3f(alSources[id], AL_POSITION, x, z, -y);
+	else
+#endif
 	alSource3f(alSources[id], AL_POSITION, x, y, z);
 	bForce2D = false;
 }

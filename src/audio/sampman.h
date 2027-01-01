@@ -271,6 +271,9 @@ public:
 	void  RestartDevice(void);
 	bool8 IsDeviceRestarting(void);
 	bool8 IsDeviceMissing(void);
+#ifdef AUDIO_OUTPUT_MODES
+	void  UpdateReverbType(void);
+#endif
 #endif
 	bool8 InitialiseSampleBanks(void);
 
