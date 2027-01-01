@@ -2719,10 +2719,10 @@ int32 CControllerConfigManager::GetNumOfSettingsForAction(e_ControllerAction act
 	     R2,     /* PED_FIREWEAPON */                                                                                                                          \
 	     RIGHT,  /* PED_CYCLE_WEAPON_RIGHT */                                                                                                                  \
 	     LEFT,   /* PED_CYCLE_WEAPON_LEFT */                                                                                                                   \
-	     nil,    /* GO_FORWARD */                                                                                                                              \
-	     nil,    /* GO_BACK */                                                                                                                                 \
-	     nil,    /* GO_LEFT */                                                                                                                                 \
-	     nil,    /* GO_RIGHT */                                                                                                                                \
+	     LSU,    /* GO_FORWARD */                                                                                                                              \
+	     LSD,    /* GO_BACK */                                                                                                                                 \
+	     LSL,    /* GO_LEFT */                                                                                                                                 \
+	     LSR,    /* GO_RIGHT */                                                                                                                                \
 	     LSU,    /* PED_SNIPER_ZOOM_IN */                                                                                                                      \
 	     LSD,    /* PED_SNIPER_ZOOM_OUT */                                                                                                                     \
 	     T,      /* VEHICLE_ENTER_EXIT */                                                                                                                      \
@@ -2766,6 +2766,8 @@ int32 CControllerConfigManager::GetNumOfSettingsForAction(e_ControllerAction act
 // no icons for the left stick
 #define LSU "left stick up"
 #define LSD "left stick down"
+#define LSL "left stick left"
+#define LSR "left stick right"
 
 #ifdef BUTTON_ICONS
 #define UP "~U~"
@@ -2825,6 +2827,8 @@ const char *NintendoSwitchButtons[][MAX_CONTROLLERACTIONS] =
 #undef RIGHT
 #undef LSU
 #undef LSD
+#undef LSL
+#undef LSR
 
 #undef CONTROLLER_BUTTONS
 #undef VFB
@@ -2879,11 +2883,14 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 			action = VEHICLE_FIREWEAPON;
 #endif
 
-		assert(Buttons[CPad::GetPad(0)->Mode][action] != nil); // we cannot use these
-		AsciiToUnicode(Buttons[CPad::GetPad(0)->Mode][action], wstr);
+		// Some actions have no button in some setups, show their keys then
+		const char *button = Buttons[CPad::GetPad(0)->Mode][action];
+		if (button) {
+			AsciiToUnicode(button, wstr);
 
-		CMessages::WideStringCopy(text, wstr, leight);
-		return;
+			CMessages::WideStringCopy(text, wstr, leight);
+			return;
+		}
 	}
 #endif
 
