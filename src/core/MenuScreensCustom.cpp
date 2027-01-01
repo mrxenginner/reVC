@@ -35,6 +35,7 @@
 #include "Population.h"
 #include "settingsmenu.h"
 #include "extrasettings.h"
+#include "sacontrols.h"
 #include "displayoptions.h"
 #include "hdr.h"
 
@@ -74,6 +75,15 @@
 	#define FREE_CAM_TOGGLE
 #endif
 
+#ifdef SA_CONTROLS
+	// These are saved as text, see CSAControls
+	#define CAMERA_STYLE_SELECTOR MENUACTION_CFO_SELECT, "FEC_CST", { new CCFOSelect(&CCamera::ms_nCameraStyle, nil, nil, styleNames, ARRAY_SIZE(styleNames), false) }, 0, 0, MENUALIGN_LEFT,
+	#define CONTROL_STYLE_SELECTOR MENUACTION_CFO_SELECT, "FEC_KST", { new CCFOSelect(&CSAControls::ms_nControlStyle, nil, nil, styleNames, ARRAY_SIZE(styleNames), false) }, 0, 0, MENUALIGN_LEFT,
+#else
+	#define CAMERA_STYLE_SELECTOR
+	#define CONTROL_STYLE_SELECTOR
+#endif
+
 #ifdef PS2_ALPHA_TEST
 	#define DUALPASS_SELECTOR MENUACTION_CFO_SELECT, "FEM_2PR", { new CCFOSelect((int8*)&gPS2alphaTest, "Graphics", "PS2AlphaTest", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT,
 #else
@@ -108,7 +118,8 @@
 #endif	
 
 #ifdef INVERT_LOOK_FOR_PAD
-	#define INVERT_PAD_SELECTOR MENUACTION_CFO_SELECT, "FEC_ILU", { new CCFOSelect((int8*)&CPad::bInvertLook4Pad, "Controller", "InvertPad", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT,
+	#define INVERT_PAD_SELECTOR MENUACTION_CFO_SELECT, "FEC_ILU", { new CCFOSelect((int8*)&CPad::bInvertLook4Pad, "Controller", "InvertPad", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SELECT, "FEC_ILX", { new CCFOSelect((int8*)&CPad::bInvertLookX4Pad, "Controller", "InvertPadX", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT,
 #else
 	#define INVERT_PAD_SELECTOR
 #endif
@@ -128,7 +139,9 @@
 		MENUACTION_CFO_SELECT, "FED_FLR", { new CCFOSelect((int8*)&CExtraSettings::ms_bLensFlare, "Camera", "LensFlare", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT,
 	#define DEADZONE_SLIDERS \
 		MENUACTION_CFO_SLIDER, "FEC_LDZ", { new CCFOSlider(&ControlsManager.m_lStickDeadzone, "Controller", "LeftStickDeadzone", DEADZONE_SETTING_MIN, DEADZONE_SETTING_MAX) }, 0, 0, MENUALIGN_LEFT, \
-		MENUACTION_CFO_SLIDER, "FEC_RDZ", { new CCFOSlider(&ControlsManager.m_rStickDeadzone, "Controller", "RightStickDeadzone", DEADZONE_SETTING_MIN, DEADZONE_SETTING_MAX) }, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CFO_SLIDER, "FEC_RDZ", { new CCFOSlider(&ControlsManager.m_rStickDeadzone, "Controller", "RightStickDeadzone", DEADZONE_SETTING_MIN, DEADZONE_SETTING_MAX) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SLIDER, "FEC_LSX", { new CCFOSlider(&CPad::ms_fLookSensX, "Controller", "LookSensitivityX", SENS_SETTING_MIN, SENS_SETTING_MAX) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SLIDER, "FEC_LSY", { new CCFOSlider(&CPad::ms_fLookSensY, "Controller", "LookSensitivityY", SENS_SETTING_MIN, SENS_SETTING_MAX) }, 0, 0, MENUALIGN_LEFT,
 #else
 	#define FRAMERATECAP_SELECTOR
 	#define PARTICLES_SELECTOR
@@ -182,6 +195,9 @@
 
 const char *filterNames[] = { "FEM_NON", "FEM_SIM", "FEM_NRM", "FEM_MOB" };
 const char *off_on[] = { "FEM_OFF", "FEM_ON" };
+#ifdef SA_CONTROLS
+const char *styleNames[] = { "FEC_SVC", "FEC_SSA" }; // same order as in CCamera
+#endif
 #ifdef HDR_OUTPUT
 const char *hdrPeaks[] = { "FEV_AUT", "FEV_N4", "FEV_N5", "FEV_N6", "FEV_N8", "FEV_N10", "FEV_N12", "FEV_N15", "FEV_N20", "FEV_N30", "FEV_N40" }; // same order as in CHDR
 #endif
@@ -228,6 +244,9 @@ void RestoreDefDisplay(int8 action) {
 	#endif
 	#ifdef FREE_CAM
 		TheCamera.bFreeCam = false;
+	#endif
+	#ifdef SA_CONTROLS
+		CCamera::ms_nCameraStyle = CCamera::STYLE_VC;
 	#endif
 	#ifdef PED_CAR_DENSITY_SLIDERS
 		CIniFile::LoadIniFile();
@@ -573,6 +592,12 @@ void SettingsRevertButtonPress(int8 action) {
 #else
 	#define GRAPHICS_LAYOUT SETTINGS_LAYOUT
 #endif
+#ifdef SA_CONTROLS
+	// 12 rows
+	#define CONTROLS_LAYOUT new CCustomScreenLayout({40, 84, 21, true, true})
+#else
+	#define CONTROLS_LAYOUT SETTINGS_LAYOUT
+#endif
 #ifdef HDR_OUTPUT
 	#define DISPLAY_LAYOUT GRAPHICS_LAYOUT
 #elif defined RENDER_SCALE
@@ -852,10 +877,11 @@ CMenuScreenCustom aScreens[] = {
 
 	// MENUPAGE_CONTROLLER_PC = 26
 #ifdef TABBED_SETTINGS_MENU
-	{ "FET_SET", MENUPAGE_OPTIONS, SETTINGS_LAYOUT, nil,
+	{ "FET_SET", MENUPAGE_OPTIONS, CONTROLS_LAYOUT, nil,
 #ifdef PC_PLAYER_CONTROLS
 		MENUACTION_CTRLMETHOD,	"FET_STI", {nil, SAVESLOT_NONE, MENUPAGE_CONTROLLER_PC}, 0, 0, MENUALIGN_LEFT,
 #endif
+		CONTROL_STYLE_SELECTOR
 		MENUACTION_KEYBOARDCTRLS,"FEC_RED", {nil, SAVESLOT_NONE, MENUPAGE_KEYBOARD_CONTROLS}, 0, 0, MENUALIGN_LEFT,
 #ifdef GAMEPAD_MENU
 		MENUACTION_CHANGEMENU,	"FET_AGS", {nil, SAVESLOT_NONE, MENUPAGE_CONTROLLER_SETTINGS}, 0, 0, MENUALIGN_LEFT,
@@ -1042,6 +1068,7 @@ CMenuScreenCustom aScreens[] = {
 
 	// MENUPAGE_CAMERA_SETTINGS
 	{ "FET_SET", MENUPAGE_OPTIONS, SETTINGS_LAYOUT, nil,
+		CAMERA_STYLE_SELECTOR
 		FREE_CAM_TOGGLE
 #ifdef EXTENDED_COLOURFILTER
 		MOTIONBLUR_TOGGLE

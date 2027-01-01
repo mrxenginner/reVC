@@ -7,6 +7,7 @@
 #include "DMAudio.h"
 #include "Pad.h"
 #include "Camera.h"
+#include "sacontrols.h"
 #include "WeaponEffects.h"
 #include "ModelIndices.h"
 #include "World.h"
@@ -991,7 +992,12 @@ CPlayerPed::EvaluateNeighbouringTarget(CEntity *candidate, CEntity **targetPtr, 
 			float angleBetweenUs = CGeneral::GetATanOfXY(candidate->GetPosition().x - TheCamera.GetPosition().x,
 				candidate->GetPosition().y - TheCamera.GetPosition().y);
 
+#ifdef FIX_BUGS
+			// it's in radians, and targets weren't found when looking at one of the four directions
+			angleBetweenUs = CGeneral::LimitRadianAngle(angleBetweenUs - angleOffset);
+#else
 			angleBetweenUs = CGeneral::LimitAngle(angleBetweenUs - angleOffset);
+#endif
 			float closeness;
 			if (lookToLeft) {
 				closeness = angleBetweenUs > 0.0f ? -Abs(angleBetweenUs) : -100000.0f;
@@ -1271,9 +1277,14 @@ CPlayerPed::ProcessPlayerWeapon(CPad *padUsed)
 			weapon == WEAPONTYPE_RUGER || weapon == WEAPONTYPE_M60 ||
 			weapon == WEAPONTYPE_CAMERA) {
 
-			if (padUsed->TargetJustDown() || TheCamera.m_bJustJumpedOutOf1stPersonBecauseOfTarget) {
+			bool useScope = true;
+#ifdef SA_CONTROLS
+			// Rifles don't have one there
+			useScope = !CSAControls::CanFreeAim() || weapon != WEAPONTYPE_M4 && weapon != WEAPONTYPE_RUGER && weapon != WEAPONTYPE_M60;
+#endif
+			if (useScope && (padUsed->TargetJustDown() || TheCamera.m_bJustJumpedOutOf1stPersonBecauseOfTarget)) {
 #ifdef FREE_CAM
-				if (CCamera::bFreeCam && TheCamera.Cams[0].Using3rdPersonMouseCam()) {
+				if (CCamera::IsFreeCam() && TheCamera.Cams[0].Using3rdPersonMouseCam()) {
 					m_fRotationCur = CGeneral::LimitRadianAngle(-TheCamera.Orientation);
 					SetHeading(m_fRotationCur);
 				}
@@ -1348,13 +1359,18 @@ CPlayerPed::ProcessPlayerWeapon(CPad *padUsed)
 	if (pointedGun == 2) pointedGun = 1;
 
 	// Rotate player/arm when shooting. We don't have auto-rotation anymore
-	if (CCamera::m_bUseMouse3rdPerson && CCamera::bFreeCam &&
+	if (CCamera::m_bUseMouse3rdPerson && CCamera::IsFreeCam() &&
 		m_nSelectedWepSlot == m_currentWeapon && m_nMoveState != PEDMOVE_SPRINT) {
 
 #define CAN_AIM_WITH_ARM (weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM_WITHARM) && !bIsDucking && !bCrouchWhenShooting)
 		// Weapons except throwable and melee ones
 		if (weaponInfo->m_nWeaponSlot > 2) {
-			if ((padUsed->GetTarget() && CAN_AIM_WITH_ARM) || padUsed->GetWeapon()) {
+			bool turnToAim = false;
+#ifdef SA_CONTROLS
+			// The arm can't aim alone with that weapon. While walking the body is needed for the way.
+			turnToAim = CSAControls::CanFreeAim() && padUsed->GetTarget() && !m_pPointGunAt && (m_nMoveState == PEDMOVE_NONE || m_nMoveState == PEDMOVE_STILL);
+#endif
+			if ((padUsed->GetTarget() && CAN_AIM_WITH_ARM) || padUsed->GetWeapon() || turnToAim) {
 				float limitedCam = CGeneral::LimitRadianAngle(-TheCamera.Orientation);
 
 				m_cachedCamSource = TheCamera.Cams[TheCamera.ActiveCam].Source;
@@ -1374,6 +1390,17 @@ CPlayerPed::ProcessPlayerWeapon(CPad *padUsed)
 						SetPointGunAt(nil);
 					}
 				} else {
+#ifdef SA_CONTROLS
+					// Hold the gun up, and point it up or down with the upper body
+					if (turnToAim && weaponInfo->IsFlagSet(WEAPONFLAG_CANAIM)) {
+						pointedGun = 2;
+						m_bFreeAimActive = true;
+						SetAimFlag(limitedCam);
+						m_fFPSMoveHeading = TheCamera.Find3rdPersonQuickAimPitch();
+						if (m_nPedState != PED_ATTACK && m_nPedState != PED_AIM_GUN && m_nPedState != PED_FIGHT)
+							SetPointGunAt(nil);
+					}
+#endif
 					m_fRotationDest = limitedCam;
 					changedHeadingRate = 2;
 					m_headingRate = 12.5f;
@@ -1421,7 +1448,7 @@ CPlayerPed::ProcessPlayerWeapon(CPad *padUsed)
 			// what??
 			if (!m_pPointGunAt
 #ifdef FREE_CAM
-				|| (!CCamera::bFreeCam && CCamera::m_bUseMouse3rdPerson)
+				|| (!CCamera::IsFreeCam() && CCamera::m_bUseMouse3rdPerson)
 #else
 				|| CCamera::m_bUseMouse3rdPerson
 #endif		
@@ -1454,9 +1481,22 @@ CPlayerPed::ProcessPlayerWeapon(CPad *padUsed)
 				if (padUsed->ShiftTargetRightJustDown())
 					FindNextWeaponLockOnTarget(m_pPointGunAt, false);
 			}
+#ifdef SA_CONTROLS
+			if (!CSAControls::IsOn()) // that one looks at the target by itself
+#endif
 			TheCamera.SetNewPlayerWeaponMode(CCam::MODE_SYPHON, 0, 0);
 			TheCamera.UpdateAimingCoors(m_pPointGunAt->GetPosition());
 
+#ifdef SA_CONTROLS
+		} else if (CSAControls::CanLockOn()) {
+			if (padUsed->TargetJustDown()) {
+				// What the camera looks at, and not the player
+				m_fRotationCur = m_fRotationDest = CGeneral::LimitRadianAngle(-TheCamera.Orientation);
+				SetHeading(m_fRotationCur);
+				if (!FindWeaponLockOnTarget())
+					CSAControls::HoldLook(0.0f);
+			}
+#endif
 		} else if (!CCamera::m_bUseMouse3rdPerson) {
 			if (padUsed->TargetJustDown() || TheCamera.m_bJustJumpedOutOf1stPersonBecauseOfTarget)
 				FindWeaponLockOnTarget();
@@ -1808,8 +1848,10 @@ CPlayerPed::ProcessControl(void)
 						PlayerControlSniper(padUsed);
 
 				} else if (TheCamera.Cams[0].Using3rdPersonMouseCam()
-#ifdef FREE_CAM
-					&& !CCamera::bFreeCam
+#ifdef SA_CONTROLS
+					&& (!CCamera::IsFreeCam() || CSAControls::IsFreeAiming())
+#elif defined FREE_CAM
+					&& !CCamera::IsFreeCam()
 #endif
 					) {
 					if (padUsed)

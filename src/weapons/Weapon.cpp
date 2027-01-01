@@ -5,6 +5,7 @@
 #include "AudioManager.h"
 #include "BulletInfo.h"
 #include "Camera.h"
+#include "sacontrols.h"
 #include "Coronas.h"
 #include "DMAudio.h"
 #include "Explosion.h"
@@ -973,11 +974,15 @@ CWeapon::FireInstantHit(CEntity *shooter, CVector *fireSource)
 	else if ( shooter == FindPlayerPed() && TheCamera.Cams[0].Using3rdPersonMouseCam()  )
 	{
 #ifdef FREE_CAM
-		if (CCamera::bFreeCam) {
+		if (CCamera::IsFreeCam()) {
 			CPlayerPed* shooterPed = (CPlayerPed*)shooter;
 			Find3rdPersonCamTargetVectorFromCachedVectors(info->m_fRange, *fireSource, source, target, shooterPed->m_cachedCamSource, shooterPed->m_cachedCamFront, shooterPed->m_cachedCamUp);
 
+#ifdef SA_CONTROLS
+			if ((shooterPed->m_pedIK.m_flags & CPedIK::GUN_POINTED_SUCCESSFULLY) == 0 && !CSAControls::IsFreeAiming()) {
+#else
 			if ((shooterPed->m_pedIK.m_flags & CPedIK::GUN_POINTED_SUCCESSFULLY) == 0) {
+#endif
 				target.x = info->m_fRange;
 				target.y = 0.0f;
 				target.z = 0.0f;
@@ -1739,11 +1744,15 @@ CWeapon::FireShotgun(CEntity *shooter, CVector *fireSource)
 		CColPoint point;
 		CEntity *victim;
 
-		if ( shooter == FindPlayerPed() && TheCamera.Cams[0].Using3rdPersonMouseCam() )
+		if ( shooter == FindPlayerPed() && TheCamera.Cams[0].Using3rdPersonMouseCam()
+#ifdef SA_CONTROLS
+			&& !FindPlayerPed()->m_pPointGunAt
+#endif
+			)
 		{
 			CVector Left;
 #ifdef FREE_CAM
-			if (CCamera::bFreeCam) {
+			if (CCamera::IsFreeCam()) {
 				CPlayerPed* shooterPed = (CPlayerPed*)shooter;
 				Find3rdPersonCamTargetVectorFromCachedVectors(1.0f, *fireSource, source, target, shooterPed->m_cachedCamSource, shooterPed->m_cachedCamFront, shooterPed->m_cachedCamUp);
 				Left = CrossProduct(shooterPed->m_cachedCamFront, shooterPed->m_cachedCamUp);
@@ -2193,10 +2202,14 @@ CWeapon::FireAreaEffect(CEntity *shooter, CVector *fireSource)
 	CVector target;
 	CVector dir;
 
-	if ( shooter == FindPlayerPed() && TheCamera.Cams[0].Using3rdPersonMouseCam() )
+	if ( shooter == FindPlayerPed() && TheCamera.Cams[0].Using3rdPersonMouseCam()
+#ifdef SA_CONTROLS
+		&& !FindPlayerPed()->m_pPointGunAt
+#endif
+		)
 	{
 #ifdef FREE_CAM
-		if (CCamera::bFreeCam) {
+		if (CCamera::IsFreeCam()) {
 			CPlayerPed* shooterPed = (CPlayerPed*)shooter;
 			Find3rdPersonCamTargetVectorFromCachedVectors(info->m_fRange, *fireSource, source, target, shooterPed->m_cachedCamSource, shooterPed->m_cachedCamFront, shooterPed->m_cachedCamUp);
 		}
@@ -2565,10 +2578,18 @@ CWeapon::FireInstantHitFromCar(CVehicle *shooter, bool left, bool right)
 			target = source + info->m_fRange * shooter->GetRight();
 	}
 
+#ifdef SA_CONTROLS
+	if ( CSAControls::IsDriveByAiming() )
+		target = CSAControls::GetDriveByTarget(shooter, source, info->m_fRange);
+#endif
+
 	target += CVector(float(CGeneral::GetRandomNumber()&255)*0.01f-1.28f,
 						float(CGeneral::GetRandomNumber()&255)*0.01f-1.28f,
 						float(CGeneral::GetRandomNumber()&255)*0.01f-1.28f);
 
+#ifdef SA_CONTROLS
+	if ( !CSAControls::IsDriveByAiming() || CPad::IsAffectedByController ) // not with the mouse
+#endif
 	DoDriveByAutoAiming(FindPlayerPed(), shooter, &source, &target);
 
 	CEventList::RegisterEvent(EVENT_GUNSHOT, EVENT_ENTITY_PED, FindPlayerPed(), FindPlayerPed(), 1000);

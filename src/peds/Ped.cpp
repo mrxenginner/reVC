@@ -40,6 +40,7 @@
 #include "Clock.h"
 #include "Wanted.h"
 #include "SaveBuf.h"
+#include "sacontrols.h"
 
 CPed *gapTempPedList[50];
 uint16 gnNumTempPedList;
@@ -3906,7 +3907,11 @@ bool
 CPed::CanStrafeOrMouseControl(void)
 {
 #ifdef FREE_CAM
-	if (CCamera::bFreeCam)
+#ifdef SA_CONTROLS
+	if (CCamera::IsFreeCam() && !CSAControls::IsFreeAiming())
+#else
+	if (CCamera::IsFreeCam())
+#endif
 		return false;
 #endif
 	return m_nPedState == PED_NONE || m_nPedState == PED_IDLE || m_nPedState == PED_FLEE_POS || m_nPedState == PED_FLEE_ENTITY ||
@@ -9228,8 +9233,10 @@ CPed::FinishLaunchCB(CAnimBlendAssociation *animAssoc, void *arg)
 	
 	if (sq(velocityFromAnim) > ped->m_vecMoveSpeed.MagnitudeSqr2D() || ped->m_pCurrentPhysSurface) {
 
-#ifdef FREE_CAM
-		if (TheCamera.Cams[0].Using3rdPersonMouseCam() && !CCamera::bFreeCam) {
+#ifdef SA_CONTROLS
+		if (TheCamera.Cams[0].Using3rdPersonMouseCam() && (!CCamera::IsFreeCam() || CSAControls::IsFreeAiming())) {
+#elif defined FREE_CAM
+		if (TheCamera.Cams[0].Using3rdPersonMouseCam() && !CCamera::IsFreeCam()) {
 #else
 		if (TheCamera.Cams[0].Using3rdPersonMouseCam()) {
 #endif

@@ -212,6 +212,10 @@ public:
 	static bool m_bDebugCamPCOn;
 	static bool bHasPlayerCheated;
 	static bool bInvertLook4Pad;
+	static bool bInvertLookX4Pad;
+	static float ms_fLookSensX, ms_fLookSensY;	// how fast the camera turns with a controller, 1.0 = as it always was
+	static float GetLookSensX(void) { return bInvertLookX4Pad ? -ms_fLookSensX : ms_fLookSensX; }
+	static float GetLookSensY(void) { return bInvertLook4Pad ? -ms_fLookSensY : ms_fLookSensY; }
 	static int8 ms_nPreferredSetup; // picked in the menu, -1 if none was
 	
 #ifdef GTA_PC_CONTROLS

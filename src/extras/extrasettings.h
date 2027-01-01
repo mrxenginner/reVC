@@ -10,6 +10,8 @@
 #define DEADZONE_SETTING_MIN 0.1f
 #define DEADZONE_SETTING_MAX 0.5f
 #define DEADZONE_SETTING_DEFAULT 0.3f
+#define SENS_SETTING_MIN 0.25f
+#define SENS_SETTING_MAX 2.25f // 1.0 is in between
 
 class CExtraSettings
 {

@@ -244,6 +244,7 @@ public:
 
 	// custom stuff
 	void Process_FollowPed_Rotation(const CVector &CameraTarget, float TargetOrientation, float, float);
+	void Process_FollowPed_SA(const CVector &CameraTarget, float TargetOrientation, float, float);
 	void Process_FollowCar_SA(const CVector &CameraTarget, float TargetOrientation, float, float);
 };
 
@@ -539,6 +540,13 @@ public:
 	static bool m_bUseMouse3rdPerson;
 #ifdef FREE_CAM
 	static bool bFreeCam;
+
+	enum {
+		STYLE_VC,
+		STYLE_SA,	// see sacontrols.cpp
+	};
+	static int8 ms_nCameraStyle;
+	static bool IsFreeCam(void) { return bFreeCam || ms_nCameraStyle == STYLE_SA; }
 #endif
 
 	// High level and misc

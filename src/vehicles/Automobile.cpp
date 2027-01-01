@@ -11,6 +11,7 @@
 #include "Timecycle.h"
 #include "ZoneCull.h"
 #include "Camera.h"
+#include "sacontrols.h"
 #include "Darkel.h"
 #include "Rubbish.h"
 #include "Fire.h"
@@ -1438,7 +1439,7 @@ CAutomobile::ProcessControl(void)
 #ifndef FREE_CAM
 						CPad::GetPad(0)->GetCarGunUpDown() > 1.0f ||
 #else
-						((!CCamera::bFreeCam || (CCamera::bFreeCam && !CPad::IsAffectedByController)) && CPad::GetPad(0)->GetCarGunUpDown() > 1.0f) ||
+						((!CCamera::IsFreeCam() || (CCamera::IsFreeCam() && !CPad::IsAffectedByController)) && CPad::GetPad(0)->GetCarGunUpDown() > 1.0f) ||
 #endif
 						Abs(m_vecMoveSpeed.x) > 0.02f ||
 						Abs(m_vecMoveSpeed.y) > 0.02f ||
@@ -3244,7 +3245,7 @@ CAutomobile::FireTruckControl(void)
 		if(!CPad::GetPad(0)->GetCarGunFired())
 			return;
 #ifdef FREE_CAM
-		if (!CCamera::bFreeCam)
+		if (!CCamera::IsFreeCam())
 #endif 
 		{
 			m_fCarGunLR += CPad::GetPad(0)->GetCarGunLeftRight() * 0.00025f * CTimer::GetTimeStep();
@@ -3319,7 +3320,7 @@ CAutomobile::TankControl(void)
 	// Rotate turret
 	float prevAngle = m_fCarGunLR;
 #ifdef FREE_CAM
-	if(!CCamera::bFreeCam)
+	if(!CCamera::IsFreeCam())
 #endif
 		m_fCarGunLR -= CPad::GetPad(0)->GetCarGunLeftRight() * 0.00015f * CTimer::GetTimeStep();
 
@@ -3878,6 +3879,11 @@ CAutomobile::DoDriveByShootings(void)
 
 	bool lookingLeft = false;
 	bool lookingRight = false;
+#ifdef SA_CONTROLS
+	if(CSAControls::ProcessDriveBy(this, lookingLeft, lookingRight)){
+		// where the camera looks
+	}else
+#endif
 	if(TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN ||
 	   TheCamera.m_bObbeCinematicCarCamOn){
 		if(CPad::GetPad(0)->GetLookLeft())

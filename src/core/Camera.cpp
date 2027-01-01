@@ -34,6 +34,7 @@
 #include "GenericGameStorage.h"
 #include "Camera.h"
 #include "extrasettings.h"
+#include "sacontrols.h"
 
 enum
 {
@@ -662,6 +663,11 @@ CCamera::Process(void)
 
 	if(Cams[ActiveCam].DirectionWasLooking != LOOKING_FORWARD && Cams[ActiveCam].Mode != CCam::MODE_TOP_DOWN_PED){
 		Cams[ActiveCam].Source = Cams[ActiveCam].SourceBeforeLookBehind;
+#ifdef SA_CONTROLS
+		if(CSAControls::IsOn() && CSAControls::IsLookingBehind())
+			Orientation += CSAControls::GetLookBehindAngle();
+		else
+#endif
 		Orientation += PI;
 	}
 
@@ -920,7 +926,7 @@ CCamera::CamControl(void)
 					ReqMode = CCam::MODE_1STPERSON;
 				}
 #ifdef FREE_CAM
-				else if (bFreeCam) {
+				else if (IsFreeCam()) {
 					if (CarZoomIndicator == CAM_ZOOM_1)
 						CarZoomValue = LCS_ZOOM_ONE_DISTANCE[vehArrPos];
 					else if (CarZoomIndicator == CAM_ZOOM_2)
@@ -1041,7 +1047,7 @@ CCamera::CamControl(void)
 			if((m_bLookingAtPlayer || m_bEnable1rstPersonCamCntrlsScript) && pTargetEntity->IsPed() &&
 			   (!m_WideScreenOn || m_bEnable1rstPersonCamCntrlsScript) && !Cams[0].Using3rdPersonMouseCam()
 #ifdef FREE_CAM
-			   && (!CCamera::bFreeCam || m_bEnable1rstPersonCamCntrlsScript)
+			   && (!CCamera::IsFreeCam() || m_bEnable1rstPersonCamCntrlsScript)
 #endif
 #ifdef GTAIV_PAD_SETUP
 			   && !bRightStickWasAiming
@@ -3747,7 +3753,7 @@ CCamera::SetZoomValueCamStringScript(int16 dist)
 		GetArrPosForVehicleType(vehApp, vehArrPos);
 
 #ifdef FREE_CAM
-		if (bFreeCam) {
+		if (IsFreeCam()) {
 			switch (dist) {
 			case 0: m_fCarZoomValueScript = LCS_ZOOM_ONE_DISTANCE[vehArrPos]; break;
 			case 1: m_fCarZoomValueScript = LCS_ZOOM_TWO_DISTANCE[vehArrPos]; break;

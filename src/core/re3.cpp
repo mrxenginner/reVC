@@ -16,6 +16,7 @@
 #include "Occlusion.h"
 #include "Credits.h"
 #include "Camera.h"
+#include "sacontrols.h"
 #include "Weather.h"
 #include "Timecycle.h"
 #include "Clock.h"
@@ -758,6 +759,14 @@ bool LoadINISettings()
 	}
 #endif
 
+#ifdef SA_CONTROLS
+	char style[8];
+	if (ReadIniIfExists("Camera", "CameraStyle", style, sizeof(style)))
+		CSAControls::ReadStyle(style, CCamera::ms_nCameraStyle);
+	if (ReadIniIfExists("Controller", "ControlStyle", style, sizeof(style)))
+		CSAControls::ReadStyle(style, CSAControls::ms_nControlStyle);
+#endif
+
 #ifdef DISPLAY_OPTIONS
 	int8 windowed = FrontEndMenuManager.m_nPrefsWindowed;
 	int8 borderless = false;
@@ -909,6 +918,10 @@ void SaveINISettings()
 			}
 		}
 	}
+#endif
+#ifdef SA_CONTROLS
+	StoreIni("Camera", "CameraStyle", CSAControls::GetStyleName(CCamera::ms_nCameraStyle), 8);
+	StoreIni("Controller", "ControlStyle", CSAControls::GetStyleName(CSAControls::ms_nControlStyle), 8);
 #endif
 
 	ini.write(cfg);

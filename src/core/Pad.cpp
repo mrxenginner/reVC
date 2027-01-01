@@ -19,6 +19,7 @@
 #include "Timer.h"
 #include "Frontend.h"
 #include "Camera.h"
+#include "sacontrols.h"
 #include "Game.h"
 #include "CutsceneMgr.h"
 #include "Font.h"
@@ -69,6 +70,9 @@ bool CPad::m_bMapPadOneToPadTwo;
 bool CPad::m_bDebugCamPCOn;
 bool CPad::bHasPlayerCheated;
 bool CPad::bInvertLook4Pad;
+bool CPad::bInvertLookX4Pad;
+float CPad::ms_fLookSensX = 1.0f;
+float CPad::ms_fLookSensY = 1.0f;
 #ifdef GTA_PS2
 unsigned char act_direct[6];
 unsigned char act_align[6];
@@ -3330,6 +3334,10 @@ bool CPad::CycleWeaponLeftJustDown(void)
 	if ( ArePlayerControlsDisabled() )
 		return false;
 
+#ifdef SA_CONTROLS
+	if ( CSAControls::WeaponKeyJustDown('Q') )
+		return true;
+#endif
 	if ( IsUsingGTAIVSetup() )
 		return !!(NewState.DPadLeft && !OldState.DPadLeft);
 
@@ -3341,6 +3349,10 @@ bool CPad::CycleWeaponRightJustDown(void)
 	if ( ArePlayerControlsDisabled() )
 		return false;
 
+#ifdef SA_CONTROLS
+	if ( CSAControls::WeaponKeyJustDown('E') )
+		return true;
+#endif
 	if ( IsUsingGTAIVSetup() )
 		return !!(NewState.DPadRight && !OldState.DPadRight);
 
@@ -3497,6 +3509,10 @@ bool CPad::ShiftTargetLeftJustDown(void)
 	if ( ArePlayerControlsDisabled() )
 		return false;
 
+#ifdef SA_CONTROLS
+	if ( CSAControls::CanLockOn() && TargetSwitchLeft )
+		return true;
+#endif
 	if ( IsUsingGTAIVSetup() )
 		return TargetSwitchLeft;
 
@@ -3508,6 +3524,10 @@ bool CPad::ShiftTargetRightJustDown(void)
 	if ( ArePlayerControlsDisabled() )
 		return false;
 
+#ifdef SA_CONTROLS
+	if ( CSAControls::CanLockOn() && TargetSwitchRight )
+		return true;
+#endif
 	if ( IsUsingGTAIVSetup() )
 		return TargetSwitchRight;
 
@@ -3836,7 +3856,7 @@ int16 CPad::SniperModeLookLeftRight(void)
 
 	if ( Abs(axis) > Abs(dpad) ) {
 		if ( Abs(axis) > 35.0f ) {
-		  return (axis > 0.f ? axis - 35.f : axis + 35.f) * (128.f / (128 - 35));
+		  return (axis > 0.f ? axis - 35.f : axis + 35.f) * (128.f / (128 - 35)) * GetLookSensX();
 		} else {
 		  return 0;
 		}
@@ -3863,7 +3883,7 @@ int16 CPad::SniperModeLookUpDown(void)
 
 	if ( Abs(axis) > Abs(dpad) ) {
 	    if ( Abs(axis) > 35.0f ) {
-	      return (axis > 0.f ? axis - 35.f : axis + 35.f) * (128.f / (128 - 35));
+	      return (axis > 0.f ? axis - 35.f : axis + 35.f) * (128.f / (128 - 35)) * ms_fLookSensY; // inverted above
 	    } else {
 	      return 0;
 	    }
@@ -3877,11 +3897,11 @@ int16 CPad::LookAroundLeftRight(void)
 
 	if ( Abs(axis) > 85 && !GetLookBehindForPed() )
 		return (int16) ( (axis + ( ( axis > 0 ) ? -85 : 85) )
-							* (127.0f / 32.0f) ); // 3.96875f
+							* (127.0f / 32.0f) * GetLookSensX() ); // 3.96875f
 
 	else if ( TheCamera.Cams[0].Using3rdPersonMouseCam() && Abs(axis) > 10 )
 		return (int16) ( (axis + ( ( axis > 0 ) ? -10 : 10) )
-							* (127.0f / 64.0f) ); // 1.984375f
+							* (127.0f / 64.0f) * GetLookSensX() ); // 1.984375f
 
 	return 0;
 }
@@ -3897,11 +3917,11 @@ int16 CPad::LookAroundUpDown(void)
 
 	if ( Abs(axis) > 85 && !GetLookBehindForPed() )
 		return (int16) ( (axis + ( ( axis > 0 ) ? -85 : 85) )
-							* (127.0f / 32.0f) ); // 3.96875f
+							* (127.0f / 32.0f) * ms_fLookSensY ); // 3.96875f
 
 	else if ( TheCamera.Cams[0].Using3rdPersonMouseCam() && Abs(axis) > 40 )
 		return (int16) ( (axis + ( ( axis > 0 ) ? -40 : 40) )
-							* (127.0f / 64.0f) ); // 1.984375f
+							* (127.0f / 64.0f) * ms_fLookSensY ); // 1.984375f
 
 	return 0;
 }

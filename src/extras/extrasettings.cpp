@@ -12,6 +12,7 @@
 #include "Font.h"
 #include "Frontend.h"
 #include "General.h"
+#include "Pad.h"
 #include "ParticleType.h"
 #include "Replay.h"
 #include "Timer.h"
@@ -53,7 +54,7 @@ CExtraSettings::GetDefault(const void *setting, float &value)
 		value = FILTERING_16X;
 	else if (setting == &ms_nParticles)
 		value = PARTICLES_HIGH;
-	else if (setting == &ms_bLensFlare || setting == &ms_fCameraShake)
+	else if (setting == &ms_bLensFlare || setting == &ms_fCameraShake || setting == &CPad::ms_fLookSensX || setting == &CPad::ms_fLookSensY)
 		value = 1.0f;
 	else if (setting == &ms_fFOV)
 		value = DefaultFOV;

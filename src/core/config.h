@@ -528,6 +528,10 @@ static_assert(false, "SUPPORT_XBOX_SCRIPT and SUPPORT_MOBILE_SCRIPT are mutually
 	#define USE_UNNAMED_SEM // named semaphores are unsupported on the switch
 #endif
 
+#if defined FREE_CAM && defined GTA_PC_CONTROLS
+	#define SA_CONTROLS // CameraStyle and ControlStyle in reVC.ini, see sacontrols.h
+#endif
+
 #endif // VANILLA_DEFINES
 
 #if defined(AUDIO_OAL) && !defined(EXTERNAL_3D_SOUND)

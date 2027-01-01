@@ -29,6 +29,7 @@
 #include "DMAudio.h"
 #include "Bike.h"
 #include "Pickups.h"
+#include "sacontrols.h"
 
 bool PrintDebugCode = false;
 int16 DebugCamMode;
@@ -38,6 +39,7 @@ extern float fCloseNearClipLimit;
 
 #ifdef FREE_CAM
 bool CCamera::bFreeCam = false;
+int8 CCamera::ms_nCameraStyle = STYLE_VC;
 int nPreviousMode = -1;
 #endif
 
@@ -178,13 +180,19 @@ CCam::Process(void)
 		Process_BehindCar(CameraTarget, TargetOrientation, SpeedVar, TargetSpeedVar);
 		break;
 	case MODE_FOLLOWPED:
+#ifdef SA_CONTROLS
+		if(CSAControls::IsOn()){
+			Process_FollowPed_SA(CameraTarget, TargetOrientation, SpeedVar, TargetSpeedVar);
+			break;
+		}
+#endif
 #ifdef PC_PLAYER_CONTROLS
 		if(CCamera::m_bUseMouse3rdPerson)
 			Process_FollowPedWithMouse(CameraTarget, TargetOrientation, SpeedVar, TargetSpeedVar);
 		else
 #endif
 #ifdef FREE_CAM
-			if(CCamera::bFreeCam)
+			if(CCamera::IsFreeCam())
 				Process_FollowPed_Rotation(CameraTarget, TargetOrientation, SpeedVar, TargetSpeedVar);
 			else
 #endif
@@ -226,7 +234,7 @@ CCam::Process(void)
 		break;
 	case MODE_CAM_ON_A_STRING:
 #ifdef FREE_CAM
-		if(CCamera::bFreeCam && !CVehicle::bCheat5)
+		if(CCamera::IsFreeCam() && !CVehicle::bCheat5)
 			Process_FollowCar_SA(CameraTarget, TargetOrientation, SpeedVar, TargetSpeedVar);
 		else
 #endif
@@ -237,7 +245,7 @@ CCam::Process(void)
 //	case MODE_CHRIS:
 	case MODE_BEHINDBOAT:
 #ifdef FREE_CAM
-		if (CCamera::bFreeCam)
+		if (CCamera::IsFreeCam())
 			Process_FollowCar_SA(CameraTarget, TargetOrientation, SpeedVar, TargetSpeedVar);
 		else
 #endif
@@ -313,11 +321,28 @@ CCam::Process(void)
 	LookingLeft = false;
 	LookingRight = false;
 	SourceBeforeLookBehind = Source;
+#ifdef SA_CONTROLS
+	// That camera turns there by itself. Source is where it would be without it, for the radar.
+	bool SALookBehind = CSAControls::IsOn() && CSAControls::IsLookingBehind() &&
+		(Mode == MODE_FOLLOWPED || Mode == MODE_CAM_ON_A_STRING && !CVehicle::bCheat5 || Mode == MODE_BEHINDBOAT);
+	if(SALookBehind){
+		float s = Sin(-CSAControls::GetLookBehindAngle());
+		float c = Cos(-CSAControls::GetLookBehindAngle());
+		SourceBeforeLookBehind.x = m_cvecTargetCoorsForFudgeInter.x + TargetToCam.x*c - TargetToCam.y*s;
+		SourceBeforeLookBehind.y = m_cvecTargetCoorsForFudgeInter.y + TargetToCam.x*s + TargetToCam.y*c;
+	}
+#endif
 	if(&TheCamera.Cams[TheCamera.ActiveCam] == this){
 		if((Mode == MODE_CAM_ON_A_STRING || Mode == MODE_1STPERSON || Mode == MODE_BEHINDBOAT || Mode == MODE_BEHINDCAR) &&
 		   CamTargetEntity->IsVehicle()){
 			bool bDisableLR = CamTargetEntity &&
 				(((CVehicle*)CamTargetEntity)->GetVehicleAppearance() == VEHICLE_APPEARANCE_HELI || CamTargetEntity->GetModelIndex() == MI_RCBARON);
+#ifdef SA_CONTROLS
+			if(SALookBehind){
+				DirectionWasLooking = LOOKING_BEHIND;
+				LookingBehind = true;
+			}else
+#endif
 			if(CPad::GetPad(0)->GetLookBehindForCar()){
 				LookBehind();
 				if(DirectionWasLooking != LOOKING_BEHIND)
@@ -344,6 +369,12 @@ CCam::Process(void)
 			}
 		}
 		if(Mode == MODE_FOLLOWPED && CamTargetEntity->IsPed()){
+#ifdef SA_CONTROLS
+			if(SALookBehind){
+				DirectionWasLooking = LOOKING_BEHIND;
+				LookingBehind = true;
+			}else
+#endif
 			if(CPad::GetPad(0)->GetLookBehindForPed()){
 				LookBehind();
 				if(DirectionWasLooking != LOOKING_BEHIND)
@@ -1425,7 +1456,7 @@ CCam::Process_FollowPedWithMouse(const CVector &CameraTarget, float TargetOrient
 
 	// SA code
 #ifdef FREE_CAM
-	if((CCamera::bFreeCam && Alpha > 0.0f) || (!CCamera::bFreeCam && Alpha > fBaseDist))
+	if((CCamera::IsFreeCam() && Alpha > 0.0f) || (!CCamera::IsFreeCam() && Alpha > fBaseDist))
 #else
 	if(Alpha > fBaseDist)	// comparing an angle against a distance?
 #endif
@@ -4854,6 +4885,18 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 	uint8 nextDirectionIsForward = !(pad->GetLookBehindForCar() || pad->GetLookBehindForPed() || pad->GetLookLeft() || pad->GetLookRight()) &&
 		DirectionWasLooking == LOOKING_FORWARD;
 
+#ifdef SA_CONTROLS
+	bool saStyle = CSAControls::IsOn();
+	bool lookBehind = false;
+	if (saStyle) {
+		// Looking behind isn't a different direction there, the camera turns around
+		nextDirectionIsForward = !(pad->GetLookLeft() || pad->GetLookRight()) && DirectionWasLooking != LOOKING_LEFT && DirectionWasLooking != LOOKING_RIGHT;
+		lookBehind = pad->GetLookBehindForCar() || CSAControls::IsLookingBehind();
+	}
+#else
+	const bool saStyle = false;
+#endif
+
 	if (car->GetModelIndex() == MI_FIRETRUCK) {
 		camSetArrPos = 7;
 	} else if (car->GetModelIndex() == MI_RCBANDIT || car->GetModelIndex() == MI_RCBARON) {
@@ -4924,6 +4967,16 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 	else if (car->m_modelIndex == MI_RCBARON)
 		newDistance += INIT_RC_PLANE_HORI_EXTRA;
 
+#ifdef SA_CONTROLS
+	float forwardSpeed = DotProduct(car->GetForward(), car->m_vecMoveSpeed);
+	if (saStyle) {
+		if (ResetStatics)
+			CSAControls::Reset();
+		if (isCar || isBike || car->IsBoat())
+			newDistance += CSAControls::ProcessStretch(Clamp(forwardSpeed / 0.9f, 0.0f, 1.0f));
+	}
+#endif
+
 	float minDistForThisCar = approxCarLength * CARCAM_SET[camSetArrPos][3];
 
 	if (!isHeli || car->GetStatus() == STATUS_PLAYER_REMOTE) {
@@ -4954,6 +5007,12 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 
 	if (ResetStatics) {
 		FOV = DefaultFOV;
+#ifdef SA_CONTROLS
+	} else if (saStyle) {
+		// from 45 to 160 km/h
+		float speed = isCar || isBike || car->IsBoat() ? Clamp((forwardSpeed - 0.25f) / 0.65f, 0.0f, 1.0f) : 0.0f;
+		CSAControls::Smooth(FOV, DefaultFOV + 14.0f * speed, 0.3f);
+#endif
 	} else {
 		if (isCar || isBike) {
 			// 0.4f: CAR_FOV_START_SPEED
@@ -4969,14 +5028,22 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 	}
 
 	// WORKAROUND: I still don't know how looking behind works (m_bCamDirectlyInFront is unused in III, they seem to use m_bUseTransitionBeta)
-	if (pad->GetLookBehindForCar())
+	if (pad->GetLookBehindForCar() && !saStyle)
 		if (DirectionWasLooking == LOOKING_FORWARD || !LookingBehind)
 			TheCamera.m_bCamDirectlyInFront = true;
 
 	// Taken from RotCamIfInFrontCar, because we don't call it anymore
 	if (!(pad->GetLookBehindForCar() || pad->GetLookBehindForPed() || pad->GetLookLeft() || pad->GetLookRight()))
-		if (DirectionWasLooking != LOOKING_FORWARD)
+		if (DirectionWasLooking != LOOKING_FORWARD && !(saStyle && DirectionWasLooking == LOOKING_BEHIND))
 			TheCamera.m_bCamDirectlyBehind = true;
+
+#ifdef SA_CONTROLS
+	// Go on from what was seen on foot
+	bool keepView = saStyle && ResetStatics && !TheCamera.m_bCamDirectlyBehind && !TheCamera.m_bCamDirectlyInFront && !TheCamera.m_bJustCameOutOfGarage &&
+		(nPreviousMode == MODE_FOLLOWPED || nPreviousMode == MODE_SYPHON) && (TheCamera.GetForward().x != 0.0f || TheCamera.GetForward().y != 0.0f);
+#else
+	const bool keepView = false;
+#endif
 
 	// Called when we just entered the car, just started to look behind or returned back from looking left, right or behind
 	if (ResetStatics || TheCamera.m_bCamDirectlyBehind || TheCamera.m_bCamDirectlyInFront) {
@@ -4990,6 +5057,13 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 			if (TheCamera.m_bCamDirectlyInFront) {
 				Beta += PI;
 			}
+#ifdef SA_CONTROLS
+			if (keepView) {
+				Alpha = Asin(Clamp(TheCamera.GetForward().z, -1.0f, 1.0f)) + zoomModeAlphaOffset;
+				Beta = CGeneral::GetATanOfXY(TheCamera.GetForward().x, TheCamera.GetForward().y) + PI;
+				CSAControls::HoldLook(0.5f);
+			}
+#endif
 		}
 
 		BetaSpeed = 0.0;
@@ -5005,7 +5079,9 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 		m_aTargetHistoryPosTwo = TargetCoors - newDistance * Front;
 
 		m_nCurrentHistoryPoints = 0;
-		if (!TheCamera.m_bJustCameOutOfGarage)
+		if (keepView)
+			Alpha -= zoomModeAlphaOffset;
+		else if (!TheCamera.m_bJustCameOutOfGarage)
 			Alpha = -zoomModeAlphaOffset;
 	}
 
@@ -5023,6 +5099,17 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 	else
 		velocityRightHeading = car->m_vecMoveSpeed.Heading() - HALFPI;
 
+#ifdef SA_CONTROLS
+	// Stay behind for a while when reversing
+	bool lookBackwards = false;
+	if (saStyle && (isCar || isBike)) {
+		bool reversing = forwardSpeed < -0.03f && car->m_nCurrentGear == 0;
+		lookBackwards = CSAControls::ProcessReverse(reversing);
+		if (reversing && !lookBackwards)
+			velocityRightHeading = car->GetForward().Heading() - HALFPI;
+	}
+#endif
+
 	if (velocityRightHeading < camRightHeading - PI)
 		velocityRightHeading = velocityRightHeading + TWOPI;
 	else if (velocityRightHeading > camRightHeading + PI)
@@ -5032,6 +5119,12 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 	float betaChangeLimit = CTimer::GetTimeStep() * CARCAM_SET[camSetArrPos][11];
 
 	float betaChangeMult2 = (car->m_vecMoveSpeed - DotProduct(car->m_vecMoveSpeed, Front) * Front).Magnitude();
+
+#ifdef SA_CONTROLS
+	// otherwise it would never turn if it's exactly on the other side
+	if (saStyle)
+		betaChangeMult2 = Max(betaChangeMult2, (lookBackwards ? 1.0f : 0.7f) * car->m_vecMoveSpeed.Magnitude2D());
+#endif
 
 	float betaChange = Min(1.0f, betaChangeMult1 * betaChangeMult2) * (velocityRightHeading - camRightHeading);
 	if (betaChange <= betaChangeLimit) {
@@ -5113,6 +5206,8 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 
 	float xMovement = Abs(stickX) * (FOV / 80.0f * 5.f / 70.f) * stickX * 0.007f * 0.007f;
 	float yMovement = Abs(stickY) * (FOV / 80.0f * 3.f / 70.f) * stickY * 0.007f * 0.007f;
+	xMovement *= CPad::GetLookSensX();
+	yMovement *= CPad::ms_fLookSensY; // inverted above
 
 	bool correctAlpha = true;
 	//	if (SA checks if we aren't in work car, why?) {
@@ -5131,7 +5226,7 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 		xMovement = 0.0f;
 	}
 
-	if (camSetArrPos == 0 || camSetArrPos == 7) {
+	if ((camSetArrPos == 0 || camSetArrPos == 7) && !saStyle) {
 		// This is not working on cars as SA
 		// Because III/VC doesn't have any buttons tied to LeftStick if you're not in Classic Configuration, using Dodo or using GInput/Pad, so :shrug:
 		if (Abs(pad->GetSteeringUpDown()) > 120.0f) {
@@ -5146,6 +5241,32 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 
 	bool mouseChangesBeta = false;
 
+#ifdef SA_CONTROLS
+	if (saStyle) {
+		bool look = nextDirectionIsForward && !lookBehind && !pad->ArePlayerControlsDisabled();
+		bool useStick = look && !(isCar && car->GetModelIndex() == MI_VOODOO); // hydraulics
+		float yaw = 0.0f;
+		float pitch = 0.0f;
+		bool looking = CSAControls::ProcessLook(useStick ? pad->GetCarGunLeftRight() : 0,
+			useStick && (CPad::IsAffectedByController || isCar) ? pad->GetCarGunUpDown() : 0,
+			look && CVehicle::m_bDisableMouseSteering, FOV, yaw, pitch);
+		float recentre = CSAControls::ProcessRecentre(looking || CSAControls::IsDriveByFiring());
+
+		// Same as what the mouse does below
+		xMovement = yMovement = 0.0f;
+		if (looking || recentre == 0.0f) {
+			BetaSpeed = 0.0f;
+			AlphaSpeed = 0.0f;
+			targetAlpha = Alpha;
+			xMovement = yaw / CARCAM_SET[camSetArrPos][12];
+			yMovement = pitch / CARCAM_SET[camSetArrPos][12];
+			mouseChangesBeta = true;
+		} else {
+			targetBeta = Beta + (targetBeta - Beta) * recentre;
+			targetAlphaBlendAmount *= recentre;
+		}
+	} else
+#endif
 #ifdef GTA_PC_CONTROLS
 	// FIX: Disable mouse movement in drive-by, it's buggy. Original SA bug.
 	if (/*bFreeMouseCam &&*/ CCamera::m_bUseMouse3rdPerson && !pad->ArePlayerControlsDisabled() && nextDirectionIsForward) {
@@ -5190,7 +5311,7 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 
 	float newAngleSpeedMaxBlendAmount = CARCAM_SET[camSetArrPos][9];
 	float angleChangeStep = Pow(CARCAM_SET[camSetArrPos][8], CTimer::GetTimeStep());
-	float targetBetaWithStickBlendAmount = betaSpeedFromStickX + (targetBeta - Beta) / Max(CTimer::GetTimeStep(), 1.0f);
+	float targetBetaWithStickBlendAmount = betaSpeedFromStickX + (targetBeta - Beta) / Max(CTimer::GetTimeStep(), saStyle ? 0.01f : 1.0f); // that's too slow above 50 fps
 
 	if (targetBetaWithStickBlendAmount < -newAngleSpeedMaxBlendAmount)
 		targetBetaWithStickBlendAmount = -newAngleSpeedMaxBlendAmount;
@@ -5274,8 +5395,16 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 
 	lastBeta = Beta;
 
-	Front.x = -(Cos(Beta) * Cos(Alpha));
-	Front.y = -(Sin(Beta) * Cos(Alpha));
+	float viewBeta = Beta;
+#ifdef SA_CONTROLS
+	if (saStyle) {
+		CSAControls::ProcessLookBehind(pad->GetLookBehindForCar(), car->GetForward().Heading() + HALFPI - Beta);
+		viewBeta += CSAControls::GetLookBehindAngle();
+	}
+#endif
+
+	Front.x = -(Cos(viewBeta) * Cos(Alpha));
+	Front.y = -(Sin(viewBeta) * Cos(Alpha));
 	Front.z = Sin(Alpha);
 	GetVectorsReadyForRW();
 	TheCamera.m_bCamDirectlyBehind = false;
@@ -5310,6 +5439,21 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 		// Our addition
 #define IS_TRAFFIC_LIGHT(ent) (ent->IsObject() && IsLightObject(ent->GetModelIndex()))
 
+#ifdef SA_CONTROLS
+		if (saStyle) {
+			// Out of a wall at once, and back slowly
+			bool checkCars = dontCollideWithCars < 0.1f;
+			float clearDist = CSAControls::GetClearDistance(TargetCoors, Front, newDistance, FOV, checkCars, CamTargetEntity);
+			if (clearDist < newDistance && clearDist < Distance)
+				Distance = clearDist;
+			else if (Distance < newDistance)
+				CSAControls::Smooth(Distance, clearDist, 0.14f);
+			if (Distance > newDistance - 0.01f)
+				Distance = newDistance;
+			Source = TargetCoors - Distance * Front;
+			CSAControls::SetNearClip(Source, Front, Distance, FOV, checkCars, CamTargetEntity);
+		} else {
+#endif
 		// Clip Source and fix near clip
 		CColPoint colPoint;
 		CEntity* entity;
@@ -5372,6 +5516,9 @@ CCam::Process_FollowCar_SA(const CVector& CameraTarget, float TargetOrientation,
 			if(i > 5)
 				entity = nil;
 		}
+#ifdef SA_CONTROLS
+		}
+#endif
 #undef IS_TRAFFIC_LIGHT
 	}
 	TheCamera.m_bCamDirectlyBehind = false;

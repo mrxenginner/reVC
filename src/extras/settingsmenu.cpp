@@ -112,6 +112,13 @@ static SettingsText aTexts[] = {
 	{ "FED_FLR", "LENS FLARE" },
 	{ "FEC_LDZ", "LEFT STICK DEAD ZONE" },
 	{ "FEC_RDZ", "RIGHT STICK DEAD ZONE" },
+	{ "FEC_LSX", "CONTROLLER LOOK SPEED, SIDEWAYS" },
+	{ "FEC_LSY", "CONTROLLER LOOK SPEED, UP AND DOWN" },
+	{ "FEC_ILX", "INVERT CONTROLLER X-AXIS" },
+	{ "FEC_CST", "CAMERA STYLE" },
+	{ "FEC_KST", "AIMING STYLE" },
+	{ "FEC_SVC", "VICE CITY" },
+	{ "FEC_SSA", "SAN ANDREAS" },
 	{ "FEC_ICO", "BUTTON ICONS" },
 	{ "FEV_30", "30" },
 	{ "FEV_60", "60" },
@@ -328,10 +335,12 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEC_CHR", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Splits colours near the corners, like a cheap camera lens." },
 #endif
 	{ "FED_MBL", SETTING_LIVE, COST_LOW, COST_NONE, COST_LOW, "Blends in the last frame, which leaves a trail behind movement." },
-	{ "FEC_FRC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Lets you turn the camera freely around the player and cars." },
+	{ "FEC_FRC", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Lets you turn the camera freely. Always on with San Andreas style." },
+	{ "FEC_CST", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "San Andreas: free camera that turns back late, and aims over the shoulder." },
 	{ "FEM_CSB", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows black bars above and below cutscenes." },
 	// Controls
 	{ "FET_STI", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Standard aims with the mouse. Classic uses the GTA III controls." },
+	{ "FEC_KST", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "San Andreas: free aim. Needs that camera style and Standard controls." },
 	{ "FEC_RED", SETTING_NOTAG, 0, 0, 0, "Change which keys and buttons do what." },
 	{ "FET_AGS", SETTING_NOTAG, 0, 0, 0, "Button layout, vibration and controller type." },
 	{ "FEC_JOD", SETTING_NOTAG, 0, 0, 0, "Pick the controller to play with." },
@@ -339,10 +348,13 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEC_MSH", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the view turns when you move the mouse." },
 	{ "FEC_IVV", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Swaps up and down when you look with the mouse." },
 	{ "FEC_ILU", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Swaps up and down when you look with a controller." },
+	{ "FEC_ILX", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Swaps left and right when you look with a controller." },
 	{ "FET_MST", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Steers cars with the mouse. Only for Standard controls." },
 #ifdef EXTRA_SETTINGS
 	{ "FEC_LDZ", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the left stick has to move before it does something." },
 	{ "FEC_RDZ", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the right stick has to move before it does something." },
+	{ "FEC_LSX", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How fast a controller turns the view left and right." },
+	{ "FEC_LSY", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How fast a controller turns the view up and down." },
 	{ "FEC_ICO", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "The controller buttons that are shown in help texts." },
 #endif
 	// Audio
@@ -751,6 +763,7 @@ struct ControlsState
 	bool useMouse3rdPerson;
 	bool headBob;
 	bool invertPad;
+	bool invertPadX;
 #ifdef GAMEPAD_MENU
 	int16 padMode;
 	int8 preferredSetup;
@@ -790,6 +803,7 @@ SaveValuesForRevert(void)
 	savedControls.useMouse3rdPerson = CCamera::m_bUseMouse3rdPerson;
 	savedControls.headBob = TheCamera.m_bHeadBob;
 	savedControls.invertPad = CPad::bInvertLook4Pad;
+	savedControls.invertPadX = CPad::bInvertLookX4Pad;
 #ifdef GAMEPAD_MENU
 	savedControls.padMode = CPad::GetPad(0)->Mode;
 	savedControls.preferredSetup = CPad::ms_nPreferredSetup;
@@ -812,6 +826,7 @@ RevertControls(void)
 	CCamera::m_bUseMouse3rdPerson = savedControls.useMouse3rdPerson;
 	TheCamera.m_bHeadBob = savedControls.headBob;
 	CPad::bInvertLook4Pad = savedControls.invertPad;
+	CPad::bInvertLookX4Pad = savedControls.invertPadX;
 #ifdef GAMEPAD_MENU
 	CPad::GetPad(0)->Mode = savedControls.padMode;
 	CPad::ms_nPreferredSetup = savedControls.preferredSetup;
