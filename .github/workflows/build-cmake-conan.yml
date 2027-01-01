@@ -15,7 +15,7 @@ jobs:
             audio: 'openal'
 #          - os: 'windows-latest'
 #            platform: 'gl3'
-#            gl3_gfxlib: 'sdl2'
+#            gl3_gfxlib: 'sdl3'
 #            audio: 'openal'
           - os: 'windows-latest'
             platform: 'd3d9'
@@ -29,7 +29,7 @@ jobs:
             audio: 'openal'
 #          - os: 'ubuntu-18.04'
 #            platform: 'gl3'
-#            gl3_gfxlib: 'sdl2'
+#            gl3_gfxlib: 'sdl3'
 #            audio: 'openal'
           - os: 'macos-latest'
             platform: 'gl3'
@@ -37,10 +37,10 @@ jobs:
             audio: 'openal'
 #          - os: 'macos-latest'
 #            platform: 'gl3'
-#            gl3_gfxlib: 'sdl2'
+#            gl3_gfxlib: 'sdl3'
 #            audio: 'openal'
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.platform == 'ps2' || matrix.gl3_gfxlib == 'sdl2' || matrix.audio == 'miles' }}
+    continue-on-error: ${{ matrix.platform == 'ps2' || matrix.gl3_gfxlib == 'sdl3' || matrix.audio == 'miles' }}
     steps:
       - uses: actions/checkout@v4
         with:

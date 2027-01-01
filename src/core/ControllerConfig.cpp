@@ -15,6 +15,7 @@
 #include "World.h"
 #include "ModelIndices.h"
 #include "Camera.h"
+#include "padsettings.h"
 #include "GenericGameStorage.h"
 
 #ifdef GTA_PC_CONTROLS
@@ -30,8 +31,13 @@ CControllerConfigManager::CControllerConfigManager()
     m_lStickSensY = 1.0f;
     m_rStickSensX = 1.0f;
     m_rStickSensY = 1.0f;
+#ifdef PAD_SETTINGS
+    m_lStickDeadzone = STICK_INNER_DEFAULT;
+    m_rStickDeadzone = STICK_INNER_DEFAULT;
+#else
     m_lStickDeadzone = 0.3f;
     m_rStickDeadzone = 0.3f;
+#endif
 
 	MakeControllerActionsBlank();
 	InitDefaultControlConfiguration();
@@ -54,7 +60,7 @@ void CControllerConfigManager::MakeControllerActionsBlank()
 
 #ifdef RW_GL3
 int MapIdToButtonId(int mapId) {
-#ifndef LIBRW_SDL2
+#if !defined(LIBRW_SDL2) && !defined(LIBRW_SDL3)
 	switch (mapId) {
 		case GLFW_GAMEPAD_BUTTON_A: // Cross
 			return 2;
@@ -92,6 +98,44 @@ int MapIdToButtonId(int mapId) {
 		default:
 			return 0;
 	}
+#elif defined(LIBRW_SDL3)
+    switch (mapId) {
+        case SDL_GAMEPAD_BUTTON_SOUTH: // Cross
+            return 2;
+        case SDL_GAMEPAD_BUTTON_EAST: // Circle
+            return 1;
+        case SDL_GAMEPAD_BUTTON_WEST: // Square
+            return 3;
+        case SDL_GAMEPAD_BUTTON_NORTH: // Triangle
+            return 4;
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+            return 7;
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+            return 8;
+        case SDL_GAMEPAD_BUTTON_BACK:
+            return 9;
+        case SDL_GAMEPAD_BUTTON_START:
+            return 12;
+        case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+            return 10;
+        case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+            return 11;
+        case SDL_GAMEPAD_BUTTON_DPAD_UP:
+            return 13;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+            return 14;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+            return 15;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+            return 16;
+            // SDL3 sends those as axes, so I added them here manually.
+        case 15: // Left trigger
+            return 5;
+        case 16: // Right trigger
+            return 6;
+        default:
+            return 0;
+    }
 #else
     switch (mapId) {
         case SDL_CONTROLLER_BUTTON_A: // Cross
@@ -393,7 +437,7 @@ uint32 CControllerConfigManager::ms_padButtonsInited = 0;
 
 void CControllerConfigManager::InitDefaultControlConfigJoyPad(uint32 buttons)
 {
-#ifdef XINPUT
+#if defined XINPUT || (defined SDL3_GAMEPAD && !defined RW_GL3)
 	// No manual bindings for you, honey.
 	return;
 #endif
@@ -2676,7 +2720,60 @@ int32 CControllerConfigManager::GetNumOfSettingsForAction(e_ControllerAction act
 	     nil,    /* TAKE_SCREEN_SHOT */                                                                                                                        \
 	     nil,    /* UNKNOWN_ACTION */                                                                                                                          \
 	     nil,    /* SHOW_MOUSE_POINTER_TOGGLE */                                                                                                               \
+	 },                                                                                                                                                        \
+	 {                                                                                                                                                         \
+	     R2,     /* PED_FIREWEAPON */                                                                                                                          \
+	     RIGHT,  /* PED_CYCLE_WEAPON_RIGHT */                                                                                                                  \
+	     LEFT,   /* PED_CYCLE_WEAPON_LEFT */                                                                                                                   \
+	     LSU,    /* GO_FORWARD */                                                                                                                              \
+	     LSD,    /* GO_BACK */                                                                                                                                 \
+	     LSL,    /* GO_LEFT */                                                                                                                                 \
+	     LSR,    /* GO_RIGHT */                                                                                                                                \
+	     LSU,    /* PED_SNIPER_ZOOM_IN */                                                                                                                      \
+	     LSD,    /* PED_SNIPER_ZOOM_OUT */                                                                                                                     \
+	     T,      /* VEHICLE_ENTER_EXIT */                                                                                                                      \
+	     SELECT, /* CAMERA_CHANGE_VIEW_ALL_SITUATIONS */                                                                                                       \
+	     Q,      /* PED_JUMPING */                                                                                                                             \
+	     X,      /* PED_SPRINT */                                                                                                                              \
+	     L1 "+" R1, /* PED_LOOKBEHIND */                                                                                                                       \
+	     L3,     /* PED_DUCK */                                                                                                                                \
+	     L1,     /* PED_ANSWER_PHONE */                                                                                                                        \
+	     VFB(O)  /* VEHICLE_FIREWEAPON */                                                                                                                      \
+	     R2,     /* VEHICLE_ACCELERATE */                                                                                                                      \
+	     L2,     /* VEHICLE_BRAKE */                                                                                                                           \
+	     RIGHT,  /* VEHICLE_CHANGE_RADIO_STATION */                                                                                                            \
+	     L3,     /* VEHICLE_HORN */                                                                                                                            \
+	     R3,     /* TOGGLE_SUBMISSIONS */                                                                                                                      \
+	     X,      /* VEHICLE_HANDBRAKE */                                                                                                                       \
+	     nil,    /* PED_1RST_PERSON_LOOK_LEFT */                                                                                                               \
+	     nil,    /* PED_1RST_PERSON_LOOK_RIGHT */                                                                                                              \
+	     L1,     /* VEHICLE_LOOKLEFT */                                                                                                                        \
+	     R1,     /* VEHICLE_LOOKRIGHT */                                                                                                                       \
+	     L1 "+" R1, /* VEHICLE_LOOKBEHIND */                                                                                                                   \
+	     RSL,    /* VEHICLE_TURRETLEFT */                                                                                                                      \
+	     RSR,    /* VEHICLE_TURRETRIGHT */                                                                                                                     \
+	     RSU,    /* VEHICLE_TURRETUP */                                                                                                                        \
+	     RSD,    /* VEHICLE_TURRETDOWN */                                                                                                                      \
+	     RSL,    /* PED_CYCLE_TARGET_LEFT */                                                                                                                   \
+	     RSR,    /* PED_CYCLE_TARGET_RIGHT */                                                                                                                  \
+	     R1,     /* PED_CENTER_CAMERA_BEHIND_PLAYER */                                                                                                         \
+	     L2,     /* PED_LOCK_TARGET */                                                                                                                         \
+	     nil,    /* NETWORK_TALK */                                                                                                                            \
+	     nil,    /* PED_1RST_PERSON_LOOK_UP */                                                                                                                 \
+	     nil,    /* PED_1RST_PERSON_LOOK_DOWN */                                                                                                               \
+	     nil,    /* _CONTROLLERACTION_36 */                                                                                                                    \
+	     nil,    /* TOGGLE_DPAD */                                                                                                                             \
+	     nil,    /* SWITCH_DEBUG_CAM_ON */                                                                                                                     \
+	     nil,    /* TAKE_SCREEN_SHOT */                                                                                                                        \
+	     nil,    /* UNKNOWN_ACTION */                                                                                                                          \
+	     nil,    /* SHOW_MOUSE_POINTER_TOGGLE */                                                                                                               \
 	 }}
+
+// no icons for the left stick
+#define LSU "left stick up"
+#define LSD "left stick down"
+#define LSL "left stick left"
+#define LSR "left stick right"
 
 #ifdef BUTTON_ICONS
 #define UP "~U~"
@@ -2734,6 +2831,10 @@ const char *NintendoSwitchButtons[][MAX_CONTROLLERACTIONS] =
 #undef DOWN
 #undef LEFT
 #undef RIGHT
+#undef LSU
+#undef LSD
+#undef LSL
+#undef LSR
 
 #undef CONTROLLER_BUTTONS
 #undef VFB
@@ -2742,11 +2843,25 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 {
 #ifdef DETECT_PAD_INPUT_SWITCH
 	if (CPad::GetPad(0)->IsAffectedByController) {
-		wchar wstr[16];
+		wchar wstr[32];
 
 		const char* (*Buttons)[MAX_CONTROLLERACTIONS];
 
 #ifdef BUTTON_ICONS
+	#if defined(PAD_SETTINGS) && defined(GAMEPAD_MENU)
+		switch (CPadSettings::GetPrompts())
+		{
+		case CPadSettings::PROMPTS_PLAYSTATION:
+			Buttons = CFont::ButtonsSlot != -1 ? PlayStationButtons : PlayStationButtons_noIcons;
+			break;
+		case CPadSettings::PROMPTS_NINTENDO:
+			Buttons = CFont::ButtonsSlot != -1 ? NintendoSwitchButtons : NintendoSwitchButtons_noIcons;
+			break;
+		default:
+			Buttons = CFont::ButtonsSlot != -1 ? XboxButtons : XboxButtons_noIcons;
+			break;
+		}
+	#else
 	#ifdef GAMEPAD_MENU
 		switch (FrontEndMenuManager.m_PrefsControllerType)
 		{
@@ -2765,6 +2880,7 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 			break;
 		}
 	#endif
+	#endif
 #else
 		switch (FrontEndMenuManager.m_PrefsControllerType)
 		{
@@ -2782,11 +2898,20 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 		}
 #endif
 
-		assert(Buttons[CPad::GetPad(0)->Mode][action] != nil); // we cannot use these
-		AsciiToUnicode(Buttons[CPad::GetPad(0)->Mode][action], wstr);
+#ifdef BIND_VEHICLE_FIREWEAPON
+		// Texts about weapons in cars use the action for on foot, that's the same button in the other setups
+		if (CPad::GetPad(0)->IsUsingGTAIVSetup() && action == PED_FIREWEAPON && FindPlayerVehicle())
+			action = VEHICLE_FIREWEAPON;
+#endif
 
-		CMessages::WideStringCopy(text, wstr, leight);
-		return;
+		// Some actions have no button in some setups, show their keys then
+		const char *button = Buttons[CPad::GetPad(0)->Mode][action];
+		if (button) {
+			AsciiToUnicode(button, wstr);
+
+			CMessages::WideStringCopy(text, wstr, leight);
+			return;
+		}
 	}
 #endif
 
@@ -2854,7 +2979,9 @@ void CControllerConfigManager::UpdateJoyButtonState(int32 padnumber)
 #elif defined RW_GL3
 	if (m_NewState.isGamepad) {
 		for (int32 i = 0; i < MAX_BUTTONS; i++) {
-#ifndef LIBRW_SDL2
+#if defined(LIBRW_SDL3)
+			if (i == SDL_GAMEPAD_BUTTON_GUIDE || i > 16) // rest are paddles and the like
+#elif !defined(LIBRW_SDL2)
 			if (i == GLFW_GAMEPAD_BUTTON_GUIDE)
 #else
             if (i == SDL_CONTROLLER_BUTTON_GUIDE)

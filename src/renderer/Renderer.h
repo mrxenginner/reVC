@@ -70,6 +70,7 @@ public:
 	static void RenderOneRoad(CEntity *);
 	static void RenderOneNonRoad(CEntity *);
 	static void RenderFirstPersonVehicle(void);
+	static bool IsFirstPersonVehicleVisible(void) { return m_pFirstPersonVehicle != nil; }
 
 	static void RenderCollisionLines(void);
 

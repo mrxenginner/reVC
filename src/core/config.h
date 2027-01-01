@@ -347,10 +347,17 @@ enum Config {
 
 // Pad
 #if !defined(RW_GL3) && defined(_WIN32)
-#define XINPUT
+//#define XINPUT // controllers through XInput instead of SDL3
+#define RAW_MOUSE_INPUT // mouse of win.cpp uses Raw Input instead of DirectInput
 #endif
-#if defined XINPUT || (defined RW_GL3 && !defined LIBRW_SDL2 && !defined GTA_HANDHELD)
+#if defined(_WIN32) && !defined(XINPUT) && !defined(LIBRW_SDL2) && !defined(LIBRW_SDL3)
+#define SDL3_GAMEPAD // controllers through SDL3. builds that use SDL for their window have it anyway
+#endif
+#if defined XINPUT || defined SDL3_GAMEPAD || (defined RW_GL3 && !defined LIBRW_SDL2 && !defined LIBRW_SDL3 && !defined GTA_HANDHELD)
 #define DETECT_JOYSTICK_MENU // Then we'll expect user to enter Controller->Detect joysticks if his joystick isn't detected at the start.
+#endif
+#ifdef _WIN32
+#define WINDOWS_INTEGRATION // DPI per monitor, sleep and screen off, fast graphics card of laptops, no input while another window is active. see winplatform.h
 #endif
 #define DETECT_PAD_INPUT_SWITCH // Adds automatic switch of pad related stuff between controller and kb/m
 #define KANGAROO_CHEAT
@@ -371,11 +378,13 @@ enum Config {
 //#	define PS2_MENU_USEALLPAGEICONS
 #else
 #	define MAP_ENHANCEMENTS			// Adding waypoint and better mouse support
-#	if defined(XINPUT) || defined(GTA_HANDHELD)
+#	if defined(XINPUT) || (defined(SDL3_GAMEPAD) && !defined(RW_GL3)) || defined(GTA_HANDHELD)
 #		define GAMEPAD_MENU		// Add gamepad menu
+#		define GTAIV_PAD_SETUP	// Setup 5, controls like GTA IV. needs GAMEPAD_MENU, and TABBED_SETTINGS_MENU for its texts
 #	endif
-#	define TRIANGLE_BACK_BUTTON
-//#	define CIRCLE_BACK_BUTTON
+//#	define TRIANGLE_BACK_BUTTON
+#	define CIRCLE_BACK_BUTTON
+#	define MENU_BUTTON_HINTS	// Show what the buttons do at the bottom of the menu, while a controller is in use
 #define LEGACY_MENU_OPTIONS			// i.e. frame sync(vsync)
 #define MUCH_SHORTER_OUTRO_SCREEN
 // #define XBOX_MESSAGE_SCREEN			// Blue background, no "saved successfully press OK" screen etc.
@@ -383,6 +392,27 @@ enum Config {
 
 #	ifdef CUSTOM_FRONTEND_OPTIONS
 #		define GRAPHICS_MENU_OPTIONS // otherwise Display settings will be scrollable
+#		if defined(IMPROVED_VIDEOMODE) && !defined(GTA_HANDHELD)
+#			define TABBED_SETTINGS_MENU // one settings screen with tabs, descriptions and Apply/Revert/Reset. needs GRAPHICS_MENU_OPTIONS
+#			define EXTRA_SETTINGS // frame rate cap, texture filtering, particles, FOV, camera shake, lens flare, dead zones, button icons. needs TABBED_SETTINGS_MENU
+#			ifdef EXTENDED_COLOURFILTER
+#				define POST_PROCESSING // contrast, sharpness, FXAA, film grain, vignette, chromatic aberration. needs EXTRA_SETTINGS
+#				ifdef POST_PROCESSING
+#					define RENDER_SCALE // resolution of the world separate from the HUD, and FSR 1. needs POST_PROCESSING
+#				endif
+#			endif
+#			define PAD_SETTINGS // stick and trigger settings, vibration strength, button prompts and a test screen. see padsettings.h
+#			if defined(LIBRW) && !defined(LIBRW_SDL2)
+#				define DISPLAY_OPTIONS // borderless window, monitor, refresh rate and half vsync. needs TABBED_SETTINGS_MENU
+#				if defined(RW_D3D11) && defined(RENDER_SCALE)
+#					define HDR_OUTPUT // HDR10 screens. needs DISPLAY_OPTIONS, RENDER_SCALE and the D3D11 version of librw
+#					define MOTION_VECTORS // for upscalers, can be seen in the debug menu. needs RENDER_SCALE and the D3D11 version of librw
+#					ifdef RW_D3D12
+#						define FSR_UPSCALING // FSR 3.1 and FSR 4. needs MOTION_VECTORS, the D3D12 version of librw and AMD's files, see vendor/fidelityfx
+#					endif
+#				endif
+#			endif
+#		endif
 #		define NO_ISLAND_LOADING  // disable loadscreen between islands via loading all island data at once, consumes more memory and CPU
 #		define CUTSCENE_BORDERS_SWITCH
 #		define MULTISAMPLING		// adds MSAA option
@@ -461,6 +491,10 @@ static_assert(false, "SUPPORT_XBOX_SCRIPT and SUPPORT_MOBILE_SCRIPT are mutually
 #define ATTACH_RELEASING_SOUNDS_TO_ENTITIES // sounds would follow ped and vehicles coordinates if not being queued otherwise
 #define USE_TIME_SCALE_FOR_AUDIO // slow down/speed up sounds according to the speed of the game
 #define MULTITHREADED_AUDIO // for streams. requires C++11 or later
+#if defined(AUDIO_OAL) && !defined(GTA_HANDHELD)
+#define AUDIO_DEVICE_RECOVERY // sound moves to the new output device if it's changed, unplugged or gone after sleep. needs MULTITHREADED_AUDIO
+#define AUDIO_OUTPUT_MODES // headphones, 5.1, 7.1 and the kind of reverb can be chosen, see outputmode.h. needs AUDIO_DEVICE_RECOVERY
+#endif
 
 #ifdef AUDIO_OPUS
 #define AUDIO_OAL_USE_OPUS // enable support of opus files
@@ -500,6 +534,13 @@ static_assert(false, "SUPPORT_XBOX_SCRIPT and SUPPORT_MOBILE_SCRIPT are mutually
 
 #ifdef __SWITCH__
 	#define USE_UNNAMED_SEM // named semaphores are unsupported on the switch
+#endif
+
+#if defined FREE_CAM && defined GTA_PC_CONTROLS
+	#define SA_CONTROLS // CameraStyle and ControlStyle in reVC.ini, see sacontrols.h
+	#ifdef PAD_SETTINGS
+		#define MODERN_AIMING // aim modes, target switching, aim friction, crosshair bloom and hitmarkers, see aiming.h. needs SA_CONTROLS and PAD_SETTINGS
+	#endif
 #endif
 
 #endif // VANILLA_DEFINES

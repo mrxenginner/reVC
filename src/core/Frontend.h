@@ -30,13 +30,17 @@
 #define RIGHT_ALIGNED_TEXT_RIGHT_MARGIN(xMargin) (xMargin + 30.0f)
 
 #define MENURADIO_ICON_FIRST_X 238.f
-#ifdef EXTERNAL_3D_SOUND
+#ifdef TABBED_SETTINGS_MENU
+#define MENURADIO_ICON_Y 258.0f
+#elif defined EXTERNAL_3D_SOUND
 #define MENURADIO_ICON_Y 288.0f
 #else
 #define MENURADIO_ICON_Y 248.0f
 #endif
 #define MENURADIO_ICON_SIZE 60.0f
-#ifdef EXTERNAL_3D_SOUND
+#ifdef TABBED_SETTINGS_MENU
+#define MENURADIO_SELECTOR_START_Y 255.f
+#elif defined EXTERNAL_3D_SOUND
 #define MENURADIO_SELECTOR_START_Y 285.f // other options should leave room on the screen
 #else
 #define MENURADIO_SELECTOR_START_Y 245.0f
@@ -226,6 +230,24 @@ enum eMenuScreen
 
 #ifdef GRAPHICS_MENU_OPTIONS
 	MENUPAGE_GRAPHICS_SETTINGS,
+#endif
+#ifdef TABBED_SETTINGS_MENU
+	MENUPAGE_CAMERA_SETTINGS,
+	MENUPAGE_ACCESSIBILITY_SETTINGS,
+#ifdef HDR_OUTPUT
+	MENUPAGE_HDR_SETTINGS,
+#endif
+#ifdef PAD_SETTINGS
+	MENUPAGE_PAD_SETUP,
+	MENUPAGE_PAD_STICKS,
+	MENUPAGE_PAD_LOOK,
+	MENUPAGE_PAD_TRIGGERS,
+	MENUPAGE_PAD_TEST,
+	MENUPAGE_PAD_RESET,
+#endif
+#ifdef MODERN_AIMING
+	MENUPAGE_AIMING,
+#endif
 #endif
 #ifdef DETECT_JOYSTICK_MENU
 	MENUPAGE_DETECT_JOYSTICK,
@@ -441,9 +463,10 @@ struct CCFOSelect : CCFO
 	int8 lastSavedValue; // only if onlyApplyOnEnter enabled
 	ChangeFunc changeFunc;
 	bool disableIfGameLoaded;
+	int8 (*usedValueFunc)(int8 value); // if some values can't be used. Returns what's used instead, or the same
 
-	CCFOSelect() {};
-	CCFOSelect(int8* value, const char* saveCat, const char* save, const char** rightTexts, int8 numRightTexts, bool onlyApplyOnEnter, ChangeFunc changeFunc = nil, bool disableIfGameLoaded = false){
+	CCFOSelect() { usedValueFunc = nil; };
+	CCFOSelect(int8* value, const char* saveCat, const char* save, const char** rightTexts, int8 numRightTexts, bool onlyApplyOnEnter, ChangeFunc changeFunc = nil, bool disableIfGameLoaded = false, int8 (*usedValueFunc)(int8 value) = nil){
 		this->value = value;
 		if (value)
 			this->lastSavedValue = this->displayedValue = *value;
@@ -455,6 +478,20 @@ struct CCFOSelect : CCFO
 		this->onlyApplyOnEnter = onlyApplyOnEnter;
 		this->changeFunc = changeFunc;
 		this->disableIfGameLoaded = disableIfGameLoaded;
+		this->usedValueFunc = usedValueFunc;
+	}
+
+	int8 GetUsedValue(int8 value) { return usedValueFunc ? usedValueFunc(value) : value; }
+
+	void ChangeDisplayedValue(int8 change) {
+		displayedValue = GetUsedValue(displayedValue);
+		do {
+			displayedValue += change;
+			if (displayedValue >= numRightTexts)
+				displayedValue = 0;
+			else if (displayedValue < 0)
+				displayedValue = numRightTexts - 1;
+		} while (GetUsedValue(displayedValue) != displayedValue);
 	}
 };
 
@@ -809,6 +846,9 @@ public:
 	bool CheckHover(int x1, int x2, int y1, int y2);
 	void CheckSliderMovement(int);
 	void DisplayHelperText(char*);
+#ifdef MENU_BUTTON_HINTS
+	void DrawButtonHints();
+#endif
 	int DisplaySlider(float, float, float, float, float, float, float);
 	void DoSettingsBeforeStartingAGame();
 	void DrawStandardMenus(bool);
@@ -851,6 +891,7 @@ public:
 	void AdditionalOptionInput(bool &goBack);
 	void ExportStats(void);
 	void PrintRadioSelector(void);
+	void FinishRadioChange(void);
 
 	// New (not in function or inlined in the game)
 	void ThingsToDoBeforeLeavingPage();
@@ -872,6 +913,10 @@ VALIDATE_SIZE(CMenuManager, 0x688);
 #endif
 
 extern CMenuManager FrontEndMenuManager;
+
+#ifdef MULTISAMPLING
+void UpdateMultiSamplingLevel(void);
+#endif
 
 #endif
 

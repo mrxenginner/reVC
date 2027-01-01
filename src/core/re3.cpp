@@ -1,3 +1,5 @@
+#include <cerrno>
+#include <cfloat>
 #include <csignal>
 #define WITHWINDOWS
 #include "common.h"
@@ -9,10 +11,12 @@
 #pragma comment( lib, "Xinput.lib" )
 #endif
 #endif
+#include "sdlgamepad.h"
 #include "Renderer.h"
 #include "Occlusion.h"
 #include "Credits.h"
 #include "Camera.h"
+#include "sacontrols.h"
 #include "Weather.h"
 #include "Timecycle.h"
 #include "Clock.h"
@@ -32,6 +36,10 @@
 #include "PlayerPed.h"
 #include "Radar.h"
 #include "debugmenu.h"
+#include "debugmenuinput.h"
+#include "aiming.h"
+#include "DMAudio.h"
+#include "sampman.h"
 #include "Frontend.h"
 #include "WaterLevel.h"
 #include "main.h"
@@ -48,6 +56,7 @@
 #include "Population.h"
 #include "IniFile.h"
 #include "Zones.h"
+#include "audio_enums.h"
 
 #include "crossplatform.h"
 
@@ -91,6 +100,13 @@ mysrand(unsigned int seed)
 
 #ifdef CUSTOM_FRONTEND_OPTIONS
 #include "frontendoption.h"
+#include "settingsmenu.h"
+#include "extrasettings.h"
+#include "padsettings.h"
+#include "oal/outputmode.h"
+#include "displayoptions.h"
+#include "hdr.h"
+#include "motionvectors.h"
 
 
 
@@ -142,7 +158,11 @@ CustomFrontendOptionsPopulate(void)
 	fd = CFileMgr::OpenFile("neo/neo.txd","r");
 	if (fd) {
 #ifdef GRAPHICS_MENU_OPTIONS
+#ifdef TABBED_SETTINGS_MENU
+		FrontendOptionSetCursor(MENUPAGE_GRAPHICS_SETTINGS, -1 - CSettingsMenu::NUM_FOOTER_OPTIONS, false);
+#else
 		FrontendOptionSetCursor(MENUPAGE_GRAPHICS_SETTINGS, -3, false);
+#endif
 		FrontendOptionAddSelect("FED_VPL", 0, 0, MENUALIGN_LEFT, vehPipelineNames, ARRAY_SIZE(vehPipelineNames), (int8*)&CustomPipes::VehiclePipeSwitch, false, nil, "Graphics", "VehiclePipeline");
 		FrontendOptionAddSelect("FED_PRM", 0, 0, MENUALIGN_LEFT, off_on, 2, (int8*)&CustomPipes::RimlightEnable, false, nil, "Graphics", "NeoRimLight");
 		FrontendOptionAddSelect("FED_WLM", 0, 0, MENUALIGN_LEFT, off_on, 2, (int8*)&CustomPipes::LightmapEnable, false, nil, "Graphics", "NeoLightMaps");
@@ -238,70 +258,132 @@ WriteGamePathToINI(const char *path)
 }
 #endif
 
-bool ReadIniIfExists(const char *cat, const char *key, uint32 *out)
+// Raise this when the meaning of an existing key changes, and convert the old value in LoadINISettings.
+// Files without the key are version 0. New keys don't need a new version.
+#define INI_CONFIG_VERSION 1
+
+static int32 iniConfigVersion = INI_CONFIG_VERSION;
+
+// Only spaces or a comment can follow a number, anything else means that value is malformed
+static bool
+IsIniNumberEnd(const char *str)
 {
-	mINI::INIMap<std::string> section = cfg.get(cat);
-	if (section.has(key)) {
-		char *endPtr;
-		*out = strtoul(section.get(key).c_str(), &endPtr, 0);
-		return true;
-	}
-	return false;
+	while (*str == ' ' || *str == '\t')
+		str++;
+	return *str == '\0' || *str == ';' || *str == '#';
 }
 
-bool ReadIniIfExists(const char *cat, const char *key, uint8 *out)
+static bool
+ParseIniInt(const char *str, int64 *out)
+{
+	char *endPtr;
+	errno = 0;
+	int64 val = strtoll(str, &endPtr, 0);
+	if (endPtr == str || errno == ERANGE || !IsIniNumberEnd(endPtr))
+		return false;
+	*out = val;
+	return true;
+}
+
+static bool
+ParseIniFloat(const char *str, float *out)
+{
+	char *endPtr;
+	float val = strtof(str, &endPtr);
+	// Second check fails for both infinity and NaN
+	if (endPtr == str || !(val >= -FLT_MAX && val <= FLT_MAX) || !IsIniNumberEnd(endPtr))
+		return false;
+	*out = val;
+	return true;
+}
+
+static bool
+ReadIniInt(const char *cat, const char *key, int64 *out)
 {
 	mINI::INIMap<std::string> section = cfg.get(cat);
-	if (section.has(key)) {
-		char *endPtr;
-		*out = strtoul(section.get(key).c_str(), &endPtr, 0);
-		return true;
-	}
-	return false;
+	return section.has(key) && ParseIniInt(section.get(key).c_str(), out);
+}
+
+// All of those leave *out untouched and return false if the value is missing, malformed or out of range
+
+bool ReadIniIfExists(const char *cat, const char *key, uint32 *out, uint32 min = 0, uint32 max = UINT32_MAX)
+{
+	int64 val;
+	if (!ReadIniInt(cat, key, &val) || val < min || val > max)
+		return false;
+	*out = val;
+	return true;
+}
+
+bool ReadIniIfExists(const char *cat, const char *key, uint8 *out, uint8 min = 0, uint8 max = UINT8_MAX)
+{
+	int64 val;
+	if (!ReadIniInt(cat, key, &val) || val < min || val > max)
+		return false;
+	*out = val;
+	return true;
 }
 
 bool ReadIniIfExists(const char *cat, const char *key, bool *out)
 {
-	mINI::INIMap<std::string> section = cfg.get(cat);
-	if (section.has(key)) {
-		char *endPtr;
-		*out = strtoul(section.get(key).c_str(), &endPtr, 0);
-		return true;
-	}
-	return false;
+	int64 val;
+	if (!ReadIniInt(cat, key, &val))
+		return false;
+	*out = val != 0;
+	return true;
 }
 
-bool ReadIniIfExists(const char *cat, const char *key, int32 *out)
+bool ReadIniIfExists(const char *cat, const char *key, int32 *out, int32 min = INT32_MIN, int32 max = INT32_MAX)
 {
-	mINI::INIMap<std::string> section = cfg.get(cat);
-	if (section.has(key)) {
-		char *endPtr;
-		*out = strtol(section.get(key).c_str(), &endPtr, 0);
-		return true;
-	}
-	return false;
+	int64 val;
+	if (!ReadIniInt(cat, key, &val) || val < min || val > max)
+		return false;
+	*out = val;
+	return true;
 }
 
-bool ReadIniIfExists(const char *cat, const char *key, int8 *out)
+bool ReadIniIfExists(const char *cat, const char *key, int8 *out, int8 min = INT8_MIN, int8 max = INT8_MAX)
 {
-	mINI::INIMap<std::string> section = cfg.get(cat);
-	if (section.has(key)) {
-		char *endPtr;
-		*out = strtol(section.get(key).c_str(), &endPtr, 0);
-		return true;
-	}
-	return false;
+	int64 val;
+	if (!ReadIniInt(cat, key, &val) || val < min || val > max)
+		return false;
+	*out = val;
+	return true;
 }
 
 bool ReadIniIfExists(const char *cat, const char *key, float *out)
 {
 	mINI::INIMap<std::string> section = cfg.get(cat);
-	if (section.has(key)) {
-		char *endPtr;
-		*out = strtof(section.get(key).c_str(), &endPtr);
-		return true;
-	}
-	return false;
+	return section.has(key) && ParseIniFloat(section.get(key).c_str(), out);
+}
+
+// For values on a scale, where the nearest limit is closer to what user wanted than the default is
+
+bool ReadIniClamped(const char *cat, const char *key, int8 *out, int8 min, int8 max)
+{
+	int64 val;
+	if (!ReadIniInt(cat, key, &val))
+		return false;
+	*out = Clamp(val, min, max);
+	return true;
+}
+
+bool ReadIniClamped(const char *cat, const char *key, int32 *out, int32 min, int32 max)
+{
+	int64 val;
+	if (!ReadIniInt(cat, key, &val))
+		return false;
+	*out = Clamp(val, min, max);
+	return true;
+}
+
+bool ReadIniClamped(const char *cat, const char *key, float *out, float min, float max)
+{
+	float val;
+	if (!ReadIniIfExists(cat, key, &val))
+		return false;
+	*out = Clamp(val, min, max);
+	return true;
 }
 
 bool ReadIniIfExists(const char *cat, const char *key, char *out, int size)
@@ -331,7 +413,7 @@ void StoreIni(const char *cat, const char *key, uint8 val)
 
 void StoreIni(const char *cat, const char *key, int32 val)
 {
-	char temp[11];
+	char temp[12];
 	sprintf(temp, "%d", val);
 	cfg[cat][key] = temp;
 }
@@ -375,6 +457,52 @@ const char *iniKeyboardButtons[] = {"ESC","F1","F2","F3","F4","F5","F6","F7","F8
 	"PADENTER", "SCROLL","PAUSE","BACKSP","TAB","CAPSLK","ENTER","LSHIFT","RSHIFT","SHIFT","LCTRL","RCTRL","LALT",
 	"RALT", "LWIN", "RWIN", "APPS", "NULL"};
 
+static bool
+ParseIniBinding(const char *binding, int32 contType, int32 *contKey)
+{
+	switch (contType) {
+	case JOYSTICK: {
+		int64 button;
+		if (!ParseIniInt(binding, &button) || button < 0 || button > MAX_BUTTONS)
+			return false;
+		*contKey = button;
+		return true;
+	}
+	case KEYBOARD:
+	case OPTIONAL_EXTRA:
+		if (binding[0] == '\0') {
+			// Comma is also the seperator, so that's what is left from a key bound to comma
+			*contKey = ',';
+			return true;
+		}
+		if (binding[1] == '\0') {
+			*contKey = (uint8)binding[0];
+			return true;
+		}
+		if (strcmp(binding, "SPC") == 0) {
+			*contKey = ' ';
+			return true;
+		}
+		for (int32 i = 0; i < ARRAY_SIZE(iniKeyboardButtons); i++) {
+			if (strcmp(binding, iniKeyboardButtons[i]) == 0) {
+				*contKey = 1000 + i;
+				return true;
+			}
+		}
+		return false;
+	case MOUSE:
+		for (int32 i = 0; i < ARRAY_SIZE(iniMouseButtons); i++) {
+			if (strcmp(binding, iniMouseButtons[i]) == 0) {
+				*contKey = 1 + i;
+				return true;
+			}
+		}
+		return false;
+	default:
+		return false;
+	}
+}
+
 void LoadINIControllerSettings()
 {
 #ifdef DETECT_JOYSTICK_MENU
@@ -410,18 +538,24 @@ void LoadINIControllerSettings()
 	}
 #else
 	ReadIniIfExists("Controller", "JoystickName", gSelectedJoystickName, 128);
+#ifdef SDL3_GAMEPAD
+	CSdlGamepad::SetPreferred(gSelectedJoystickName);
+#endif
 #endif
 #endif
 	// force to default GTA behaviour (never overwrite bindings on joy change/initialization) if user init'ed/set bindings before we introduced that
-	if (!ReadIniIfExists("Controller", "PadButtonsInited", &ControlsManager.ms_padButtonsInited)) {
+	if (!ReadIniIfExists("Controller", "PadButtonsInited", &ControlsManager.ms_padButtonsInited, 0, 16)) {
 		ControlsManager.ms_padButtonsInited = cfg.get("Bindings").size() != 0 ? 16 : 0;
 	}
 
 	for (int32 i = 0; i < MAX_CONTROLLERACTIONS; i++) {
 		char value[128];
 		if (ReadIniIfExists("Bindings", iniControllerActions[i], value, 128)) {
-			for (int32 j = 0; j < MAX_CONTROLLERTYPES; j++){
-				ControlsManager.ClearSettingsAssociatedWithAction((e_ControllerAction)i, (eControllerType)j);
+			// Empty means user unbound it, but if there is something and we can't understand any of it, then keep the current bindings
+			bool cleared = false;
+			if (value[0] == '\0') {
+				for (int32 j = 0; j < MAX_CONTROLLERTYPES; j++)
+					ControlsManager.ClearSettingsAssociatedWithAction((e_ControllerAction)i, (eControllerType)j);
 			}
 
 			for (char *binding = strtok(value,", "); binding != nil; binding = strtok(nil, ", ")) {
@@ -434,34 +568,15 @@ void LoadINIControllerSettings()
 						break;
 					}
 				}
-				if (contType == -1)
+
+				int32 contKey;
+				if (!ParseIniBinding(binding, contType, &contKey))
 					continue;
 
-				int contKey;
-				if (contType == JOYSTICK) {
-					char *temp;
-					contKey = strtol(binding, &temp, 0);
-
-				} else if (contType == KEYBOARD || contType == OPTIONAL_EXTRA) {
-					if (strlen(binding) == 1) {
-						contKey = binding[0];
-					} else if(strcmp(binding, "SPC") == 0) {
-						contKey = ' ';
-					} else {
-						for (int32 k = 0; k < ARRAY_SIZE(iniKeyboardButtons); k++) {
-							if(strcmp(binding, iniKeyboardButtons[k]) == 0) {
-								contKey = 1000 + k;
-								break;
-							}
-						}
-					}
-				} else if (contType == MOUSE) {
-					for (int32 k = 0; k < ARRAY_SIZE(iniMouseButtons); k++) {
-						if(strcmp(binding, iniMouseButtons[k]) == 0) {
-							contKey = 1 + k;
-							break;
-						}
-					}
+				if (!cleared) {
+					for (int32 j = 0; j < MAX_CONTROLLERTYPES; j++)
+						ControlsManager.ClearSettingsAssociatedWithAction((e_ControllerAction)i, (eControllerType)j);
+					cleared = true;
 				}
 
 				ControlsManager.SetControllerKeyAssociatedWithAction((e_ControllerAction)i, contKey, (eControllerType)contType);
@@ -525,54 +640,81 @@ bool LoadINISettings()
 	if (!ini.read(cfg))
 		return false;
 
+	iniConfigVersion = 0;
+	ReadIniIfExists("General", "ConfigVersion", &iniConfigVersion, 0);
+
 #ifdef IMPROVED_VIDEOMODE
-	ReadIniIfExists("VideoMode", "Width", &FrontEndMenuManager.m_nPrefsWidth);
-	ReadIniIfExists("VideoMode", "Height", &FrontEndMenuManager.m_nPrefsHeight);
-	ReadIniIfExists("VideoMode", "Depth", &FrontEndMenuManager.m_nPrefsDepth);
-	ReadIniIfExists("VideoMode", "Subsystem", &FrontEndMenuManager.m_nPrefsSubsystem);
+	// 0 means desktop resolution
+	ReadIniIfExists("VideoMode", "Width", &FrontEndMenuManager.m_nPrefsWidth, 0, INT16_MAX);
+	ReadIniIfExists("VideoMode", "Height", &FrontEndMenuManager.m_nPrefsHeight, 0, INT16_MAX);
+	ReadIniIfExists("VideoMode", "Depth", &FrontEndMenuManager.m_nPrefsDepth, 0, 32);
+	ReadIniIfExists("VideoMode", "Subsystem", &FrontEndMenuManager.m_nPrefsSubsystem, 0);
 	// Windowed mode is loaded below in CUSTOM_FRONTEND_OPTIONS section
 #else
 	ReadIniIfExists("Graphics", "VideoMode", &FrontEndMenuManager.m_nDisplayVideoMode);
 #endif
+	// Limits of the scaled values are intentionally wider than the menu, so hand-edited files keep working
 	ReadIniIfExists("Controller", "HeadBob1stPerson", &TheCamera.m_bHeadBob);
-	ReadIniIfExists("Controller", "HorizantalMouseSens", &TheCamera.m_fMouseAccelHorzntl);
+	ReadIniClamped("Controller", "HorizantalMouseSens", &TheCamera.m_fMouseAccelHorzntl, 1.0f/3200.0f, 0.1f);
 	ReadIniIfExists("Controller", "InvertMouseVertically", &MousePointerStateHelper.bInvertVertically);
 	ReadIniIfExists("Controller", "DisableMouseSteering", &CVehicle::m_bDisableMouseSteering);
 	ReadIniIfExists("Controller", "Vibration", &FrontEndMenuManager.m_PrefsUseVibration);
-	ReadIniIfExists("Audio", "SfxVolume", &FrontEndMenuManager.m_PrefsSfxVolume);
-	ReadIniIfExists("Audio", "MusicVolume", &FrontEndMenuManager.m_PrefsMusicVolume);
-	ReadIniIfExists("Audio", "MP3BoostVolume", &FrontEndMenuManager.m_PrefsMP3BoostVolume);
-	ReadIniIfExists("Audio", "Radio", &FrontEndMenuManager.m_PrefsRadioStation);
+#ifdef GAMEPAD_MENU
+	// Same number as in the menu
+	int8 setup;
+	if (ReadIniIfExists("Controller", "Setup", &setup, 1, CPad::NUM_SETUPS))
+		CPad::GetPad(0)->PickSetup(setup - 1);
+#endif
+	ReadIniClamped("Audio", "SfxVolume", &FrontEndMenuManager.m_PrefsSfxVolume, 0, INT8_MAX);
+	ReadIniClamped("Audio", "MusicVolume", &FrontEndMenuManager.m_PrefsMusicVolume, 0, INT8_MAX);
+	ReadIniClamped("Audio", "MP3BoostVolume", &FrontEndMenuManager.m_PrefsMP3BoostVolume, 0, INT8_MAX);
+	ReadIniIfExists("Audio", "Radio", &FrontEndMenuManager.m_PrefsRadioStation, 0, NUM_RADIOS - 1);
 #ifdef EXTERNAL_3D_SOUND
-	ReadIniIfExists("Audio", "SpeakerType", &FrontEndMenuManager.m_PrefsSpeakers);
+	ReadIniIfExists("Audio", "SpeakerType", &FrontEndMenuManager.m_PrefsSpeakers, 0, 2);
 	ReadIniIfExists("Audio", "Provider", &FrontEndMenuManager.m_nPrefsAudio3DProviderIndex);
 #endif
-	ReadIniIfExists("Audio", "DynamicAcoustics", &FrontEndMenuManager.m_PrefsDMA);
-	ReadIniIfExists("Display", "Brightness", &FrontEndMenuManager.m_PrefsBrightness);
-	ReadIniIfExists("Display", "DrawDistance", &FrontEndMenuManager.m_PrefsLOD);
-	ReadIniIfExists("Display", "Subtitles", &FrontEndMenuManager.m_PrefsShowSubtitles);
-	ReadIniIfExists("Graphics", "AspectRatio", &FrontEndMenuManager.m_PrefsUseWideScreen);
-	ReadIniIfExists("Graphics", "FrameLimiter", &FrontEndMenuManager.m_PrefsFrameLimiter);
+	ReadIniIfExists("Audio", "DynamicAcoustics", &FrontEndMenuManager.m_PrefsDMA, 0, 1);
+#ifdef AUDIO_OUTPUT_MODES
+	ReadIniIfExists("Audio", "OutputMode", &COutputMode::ms_nMode, 0, COutputMode::NUM_MODES - 1);
+	// EAX and EAX3 were providers before
+	if (!ReadIniIfExists("Audio", "EAXReverb", &COutputMode::ms_bEaxReverb) && FrontEndMenuManager.m_nPrefsAudio3DProviderIndex == 2)
+		COutputMode::ms_bEaxReverb = true;
+	if (FrontEndMenuManager.m_nPrefsAudio3DProviderIndex > 0)
+		FrontEndMenuManager.m_nPrefsAudio3DProviderIndex = 0;
+#endif
+	ReadIniClamped("Display", "Brightness", &FrontEndMenuManager.m_PrefsBrightness, 0, 512);
+	ReadIniClamped("Display", "DrawDistance", &FrontEndMenuManager.m_PrefsLOD, 0.5f, 10.0f);
+	ReadIniIfExists("Display", "Subtitles", &FrontEndMenuManager.m_PrefsShowSubtitles, 0, 1);
+#ifdef ASPECT_RATIO_SCALE
+	ReadIniIfExists("Graphics", "AspectRatio", &FrontEndMenuManager.m_PrefsUseWideScreen, AR_AUTO, AR_MAX - 1);
+#else
+	ReadIniIfExists("Graphics", "AspectRatio", &FrontEndMenuManager.m_PrefsUseWideScreen, 0, 1);
+#endif
+	ReadIniIfExists("Graphics", "FrameLimiter", &FrontEndMenuManager.m_PrefsFrameLimiter, 0, 1);
 #ifdef LEGACY_MENU_OPTIONS
-	ReadIniIfExists("Graphics", "VSync", &FrontEndMenuManager.m_PrefsVsyncDisp);
+	ReadIniIfExists("Graphics", "VSync", &FrontEndMenuManager.m_PrefsVsyncDisp, 0, 1);
 	ReadIniIfExists("Graphics", "Trails", &CMBlur::BlurOn);
 #endif
 	ReadIniIfExists("General", "SkinFile", FrontEndMenuManager.m_PrefsSkinFile, 256);
-	ReadIniIfExists("Controller", "Method", &FrontEndMenuManager.m_ControlMethod);
-	ReadIniIfExists("General", "Language", &FrontEndMenuManager.m_PrefsLanguage);
+	ReadIniIfExists("Controller", "Method", &FrontEndMenuManager.m_ControlMethod, CONTROL_STANDARD, CONTROL_CLASSIC);
+#ifdef MORE_LANGUAGES
+	ReadIniIfExists("General", "Language", &FrontEndMenuManager.m_PrefsLanguage, CMenuManager::LANGUAGE_AMERICAN, CMenuManager::LANGUAGE_PORTUGUESE);
+#else
+	ReadIniIfExists("General", "Language", &FrontEndMenuManager.m_PrefsLanguage, CMenuManager::LANGUAGE_AMERICAN, CMenuManager::LANGUAGE_SPANISH);
+#endif
 	ReadIniIfExists("Display", "ShowHud", &FrontEndMenuManager.m_PrefsShowHud);
-	ReadIniIfExists("Display", "RadarMode", &FrontEndMenuManager.m_PrefsRadarMode);
-	ReadIniIfExists("Display", "ShowLegends", &FrontEndMenuManager.m_PrefsShowLegends);
+	ReadIniIfExists("Display", "RadarMode", &FrontEndMenuManager.m_PrefsRadarMode, 0, 2);
+	ReadIniIfExists("Display", "ShowLegends", &FrontEndMenuManager.m_PrefsShowLegends, 0, 1);
 
 #ifdef EXTENDED_COLOURFILTER
-	ReadIniIfExists("CustomPipesValues", "PostFXIntensity", &CPostFX::Intensity);
+	ReadIniClamped("CustomPipesValues", "PostFXIntensity", &CPostFX::Intensity, 0.0f, 10.0f);
 #endif
 #ifdef EXTENDED_PIPELINES
-	ReadIniIfExists("CustomPipesValues", "NeoVehicleShininess", &CustomPipes::VehicleShininess);
-	ReadIniIfExists("CustomPipesValues", "NeoVehicleSpecularity", &CustomPipes::VehicleSpecularity);
-	ReadIniIfExists("CustomPipesValues", "RimlightMult", &CustomPipes::RimlightMult);
-	ReadIniIfExists("CustomPipesValues", "LightmapMult", &CustomPipes::LightmapMult);
-	ReadIniIfExists("CustomPipesValues", "GlossMult", &CustomPipes::GlossMult);
+	ReadIniClamped("CustomPipesValues", "NeoVehicleShininess", &CustomPipes::VehicleShininess, 0.0f, 10.0f);
+	ReadIniClamped("CustomPipesValues", "NeoVehicleSpecularity", &CustomPipes::VehicleSpecularity, 0.0f, 10.0f);
+	ReadIniClamped("CustomPipesValues", "RimlightMult", &CustomPipes::RimlightMult, 0.0f, 10.0f);
+	ReadIniClamped("CustomPipesValues", "LightmapMult", &CustomPipes::LightmapMult, 0.0f, 10.0f);
+	ReadIniClamped("CustomPipesValues", "GlossMult", &CustomPipes::GlossMult, 0.0f, 10.0f);
 #endif
 	ReadIniIfExists("Rendering", "BackfaceCulling", &gBackfaceCulling);
 #ifdef NEW_RENDERER
@@ -607,12 +749,21 @@ bool LoadINISettings()
 			if (option.m_Action < MENUACTION_NOTHING && option.m_CFO->save) {
 				// Migrate from old .ini to new .ini
 				// Old values can only be int8, new ones can contain float if it is slider
-				if (migrate && ReadIniIfExists("FrontendOptions", option.m_CFO->save, (int8*)option.m_CFO->value))
-					cfg["FrontendOptions"].remove(option.m_CFO->save);
-				else if (option.m_Action == MENUACTION_CFO_SLIDER)
-					ReadIniIfExists(option.m_CFO->saveCat, option.m_CFO->save, (float*)option.m_CFO->value);
-				else
-					ReadIniIfExists(option.m_CFO->saveCat, option.m_CFO->save, (int8*)option.m_CFO->value);
+				if (option.m_Action == MENUACTION_CFO_SLIDER)
+					ReadIniClamped(option.m_CFO->saveCat, option.m_CFO->save, (float*)option.m_CFO->value, option.m_CFOSlider->min, option.m_CFOSlider->max);
+				else {
+					int8 min = INT8_MIN;
+					int8 max = INT8_MAX;
+					if (option.m_Action == MENUACTION_CFO_SELECT) {
+						min = 0;
+						max = option.m_CFOSelect->numRightTexts - 1;
+					}
+
+					if (migrate && ReadIniIfExists("FrontendOptions", option.m_CFO->save, (int8*)option.m_CFO->value, min, max))
+						cfg["FrontendOptions"].remove(option.m_CFO->save);
+					else
+						ReadIniIfExists(option.m_CFO->saveCat, option.m_CFO->save, (int8*)option.m_CFO->value, min, max);
+				}
 
 				if (option.m_Action == MENUACTION_CFO_SELECT) {
 					option.m_CFOSelect->lastSavedValue = option.m_CFOSelect->displayedValue = *(int8*)option.m_CFO->value;
@@ -622,11 +773,64 @@ bool LoadINISettings()
 	}
 #endif
 
+#ifdef SA_CONTROLS
+	char style[8];
+	if (ReadIniIfExists("Camera", "CameraStyle", style, sizeof(style)))
+		CSAControls::ReadStyle(style, CCamera::ms_nCameraStyle);
+	if (ReadIniIfExists("Controller", "ControlStyle", style, sizeof(style)))
+		CSAControls::ReadStyle(style, CSAControls::ms_nControlStyle);
+#endif
+
+#ifdef DISPLAY_OPTIONS
+	int8 windowed = FrontEndMenuManager.m_nPrefsWindowed;
+	int8 borderless = false;
+	if (migrate && ReadIniIfExists("FrontendOptions", "Windowed", &windowed, 0, 1))
+		cfg["FrontendOptions"].remove("Windowed");
+	else
+		ReadIniIfExists("VideoMode", "Windowed", &windowed, 0, 1);
+	ReadIniIfExists("VideoMode", "Borderless", &borderless, 0, 1);
+	ReadIniIfExists("VideoMode", "RefreshRate", &CDisplayOptions::ms_nRefreshRate, 0, 1000);
+	ReadIniIfExists("Graphics", "HalfVSync", &CDisplayOptions::ms_bHalfVSync, 0, 1);
+#ifdef HDR_OUTPUT
+	ReadIniIfExists("VideoMode", "HDR", &CHDR::ms_bEnabled);
+	CHDR::DiscardPending();
+#endif
+	FrontEndMenuManager.m_nPrefsWindowed = windowed;
+	CDisplayOptions::SettingsLoaded(borderless != 0);
+#endif
+
 	// Fetched in above block, but needs evaluation
+#ifdef MULTISAMPLING
+	// This is a power of two. Highest sample count is 32 on OpenGL and 16 on D3D
+#ifdef RW_GL3
+	const int8 maxMSAALevel = 5;
+#else
+	const int8 maxMSAALevel = 4;
+#endif
+	if (FrontEndMenuManager.m_nPrefsMSAALevel < 0 || FrontEndMenuManager.m_nPrefsMSAALevel > maxMSAALevel)
+		FrontEndMenuManager.m_nPrefsMSAALevel = 0;
+#endif
 #ifdef PED_CAR_DENSITY_SLIDERS
 	CPopulation::MaxNumberOfPedsInUse = DEFAULT_MAX_NUMBER_OF_PEDS * CIniFile::PedNumberMultiplier;
 	CPopulation::MaxNumberOfPedsInUseInterior = DEFAULT_MAX_NUMBER_OF_PEDS_INTERIOR * CIniFile::PedNumberMultiplier;
 	CCarCtrl::MaxNumberOfCarsInUse = DEFAULT_MAX_NUMBER_OF_CARS * CIniFile::CarNumberMultiplier;
+#endif
+#ifdef DEBUGMENU
+	char name[CDebugMenuInput::TOGGLE_NAME_LENGTH + 1]; // too long is unknown, and not cut off
+	ReadIniIfExists("DebugMenu", "EnableDebugMenu", &CDebugMenu::ms_bEnabled);
+	ReadIniClamped("DebugMenu", "Scale", &CDebugMenu::ms_fScale, DEBUGMENU_SCALE_MIN, DEBUGMENU_SCALE_MAX);
+	ReadIniIfExists("DebugMenu", "PauseGameInDebugMenu", &CDebugMenu::ms_bPauseGame);
+	if (ReadIniIfExists("DebugMenu", "ToggleKey", name, sizeof(name)))
+		CDebugMenuInput::ReadToggleKey(name);
+	if (ReadIniIfExists("DebugMenu", "PadChord", name, sizeof(name)))
+		CDebugMenuInput::ReadPadChord(name);
+#endif
+#ifdef EXTRA_SETTINGS
+	CExtraSettings::SettingsLoaded();
+#endif
+#if defined(PAD_SETTINGS) && defined(BUTTON_ICONS) && defined(GAMEPAD_MENU)
+	if (!cfg.get("Controller").has("ButtonPrompts"))
+		CPadSettings::PromptsNotSaved();
 #endif
 
 	return true;
@@ -634,11 +838,23 @@ bool LoadINISettings()
 
 void SaveINISettings()
 {
+	// Don't downgrade a file that was written by a newer version
+	StoreIni("General", "ConfigVersion", Max(iniConfigVersion, INI_CONFIG_VERSION));
 #ifdef IMPROVED_VIDEOMODE
 	StoreIni("VideoMode", "Width", FrontEndMenuManager.m_nPrefsWidth);
 	StoreIni("VideoMode", "Height", FrontEndMenuManager.m_nPrefsHeight);
 	StoreIni("VideoMode", "Depth", FrontEndMenuManager.m_nPrefsDepth);
 	StoreIni("VideoMode", "Subsystem", FrontEndMenuManager.m_nPrefsSubsystem);
+#ifdef DISPLAY_OPTIONS
+	// Borderless is saved as windowed too, so older versions open a window
+	StoreIni("VideoMode", "Windowed", FrontEndMenuManager.m_nPrefsWindowed);
+	StoreIni("VideoMode", "Borderless", CDisplayOptions::IsBorderless());
+	StoreIni("VideoMode", "RefreshRate", CDisplayOptions::ms_nRefreshRate);
+	StoreIni("Graphics", "HalfVSync", CDisplayOptions::ms_bHalfVSync);
+#ifdef HDR_OUTPUT
+	StoreIni("VideoMode", "HDR", CHDR::ms_bEnabled);
+#endif
+#endif
 	// Windowed mode is loaded below in CUSTOM_FRONTEND_OPTIONS section
 #else
 	StoreIni("Graphics", "VideoMode", FrontEndMenuManager.m_nDisplayVideoMode);
@@ -648,6 +864,13 @@ void SaveINISettings()
 	StoreIni("Controller", "InvertMouseVertically", MousePointerStateHelper.bInvertVertically);
 	StoreIni("Controller", "DisableMouseSteering", CVehicle::m_bDisableMouseSteering);
 	StoreIni("Controller", "Vibration", FrontEndMenuManager.m_PrefsUseVibration);
+#ifdef GAMEPAD_MENU
+	// Until one is picked in the menu it's up to the save, as before
+	if (CPad::ms_nPreferredSetup >= 0)
+		StoreIni("Controller", "Setup", (int8)(CPad::ms_nPreferredSetup + 1));
+	else
+		cfg["Controller"].remove("Setup");
+#endif
 	StoreIni("Audio", "SfxVolume", FrontEndMenuManager.m_PrefsSfxVolume);
 	StoreIni("Audio", "MusicVolume", FrontEndMenuManager.m_PrefsMusicVolume);
 	StoreIni("Audio", "MP3BoostVolume", FrontEndMenuManager.m_PrefsMP3BoostVolume);
@@ -657,6 +880,10 @@ void SaveINISettings()
 	StoreIni("Audio", "Provider", FrontEndMenuManager.m_nPrefsAudio3DProviderIndex);
 #endif
 	StoreIni("Audio", "DynamicAcoustics", FrontEndMenuManager.m_PrefsDMA);
+#ifdef AUDIO_OUTPUT_MODES
+	StoreIni("Audio", "OutputMode", COutputMode::ms_nMode);
+	StoreIni("Audio", "EAXReverb", COutputMode::ms_bEaxReverb);
+#endif
 	StoreIni("Display", "Brightness", FrontEndMenuManager.m_PrefsBrightness);
 	StoreIni("Display", "DrawDistance", FrontEndMenuManager.m_PrefsLOD);
 	StoreIni("Display", "Subtitles", FrontEndMenuManager.m_PrefsShowSubtitles);
@@ -665,7 +892,12 @@ void SaveINISettings()
 	StoreIni("Graphics", "VSync", FrontEndMenuManager.m_PrefsVsyncDisp);
 	StoreIni("Graphics", "Trails", CMBlur::BlurOn);
 #endif
+#ifdef EXTRA_SETTINGS
+	// From the cap itself, because the menu saves before it calls FrameRateCapAfterChange
+	StoreIni("Graphics", "FrameLimiter", (int8)(CExtraSettings::ms_nFrameRateCap != CExtraSettings::FRAMERATE_UNLIMITED));
+#else
 	StoreIni("Graphics", "FrameLimiter", FrontEndMenuManager.m_PrefsFrameLimiter);
+#endif
 	StoreIni("General", "SkinFile", FrontEndMenuManager.m_PrefsSkinFile, 256);
 	StoreIni("Controller", "Method", FrontEndMenuManager.m_ControlMethod);
 	StoreIni("General", "Language", FrontEndMenuManager.m_PrefsLanguage);
@@ -718,6 +950,17 @@ void SaveINISettings()
 			}
 		}
 	}
+#endif
+#ifdef SA_CONTROLS
+	StoreIni("Camera", "CameraStyle", CSAControls::GetStyleName(CCamera::ms_nCameraStyle), 8);
+	StoreIni("Controller", "ControlStyle", CSAControls::GetStyleName(CSAControls::ms_nControlStyle), 8);
+#endif
+#ifdef DEBUGMENU
+	StoreIni("DebugMenu", "EnableDebugMenu", CDebugMenu::ms_bEnabled);
+	StoreIni("DebugMenu", "Scale", CDebugMenu::ms_fScale);
+	StoreIni("DebugMenu", "ToggleKey", CDebugMenuInput::GetToggleKey(), CDebugMenuInput::TOGGLE_NAME_LENGTH);
+	StoreIni("DebugMenu", "PadChord", CDebugMenuInput::GetPadChord(), 8);
+	StoreIni("DebugMenu", "PauseGameInDebugMenu", CDebugMenu::ms_bPauseGame);
 #endif
 
 	ini.write(cfg);
@@ -1068,7 +1311,9 @@ DebugMenuPopulate(void)
 #endif
 		DebugMenuAddVarBool8("Render", "Backface Culling", &gBackfaceCulling, nil);
 		DebugMenuAddVarBool8("Render", "PS2 Alpha test Emu", &gPS2alphaTest, nil);
+#ifndef EXTRA_SETTINGS // there it follows the frame rate cap
 		DebugMenuAddVarBool8("Render", "Frame limiter", &FrontEndMenuManager.m_PrefsFrameLimiter, nil);
+#endif
 		DebugMenuAddVarBool8("Render", "VSynch", &FrontEndMenuManager.m_PrefsVsync, nil);
 		DebugMenuAddVar("Render", "Max FPS", &RsGlobal.maxFPS, nil, 1, 1, 1000, nil);
 #ifdef NEW_RENDERER
@@ -1093,6 +1338,14 @@ extern bool gbRenderWorld2;
 		DebugMenuAddVarBool8("Debug Render", "gbRenderWorld0", &gbRenderWorld0, nil);
 		DebugMenuAddVarBool8("Debug Render", "gbRenderWorld1", &gbRenderWorld1, nil);
 		DebugMenuAddVarBool8("Debug Render", "gbRenderWorld2", &gbRenderWorld2, nil);
+#endif
+
+#ifdef MOTION_VECTORS
+		static const char *motionviews[] = { "Off", "Motion", "Depth", "Error" };
+		e = DebugMenuAddVar("Render", "Motion vectors (needs FSR 3/4 or MSAA off)", &CMotionVectors::ms_nView, nil,
+			1, CMotionVectors::VIEW_OFF, CMotionVectors::NUM_VIEWS-1, motionviews);
+		DebugMenuEntrySetWrap(e, true);
+		DebugMenuAddVarBool8("Render", "Camera jitter (needs MSAA off)", &CMotionVectors::ms_bJitter, nil);
 #endif
 
 #ifdef EXTENDED_COLOURFILTER
@@ -1212,6 +1465,31 @@ extern bool gbRenderWorld2;
 		DebugMenuAddVar("Cam", "Cam Mode", &DebugCamMode, nil, 1, 0, CCam::MODE_EDITOR, nil);
 		DebugMenuAddCmd("Cam", "Normal", []() { DebugCamMode = 0; });
 		DebugMenuAddCmd("Cam", "Reset Statics", ResetCamStatics);
+
+		// The same settings as in the pause menu
+#ifdef MODERN_AIMING
+		static const char *aimmodes[] = { "Classic", "Assisted", "Free" };
+		e = DebugMenuAddVar("Aiming", "Aim mode", &CAiming::ms_nMode, nil, 1, 0, CAiming::NUM_MODES-1, aimmodes);
+		DebugMenuEntrySetWrap(e, true);
+		DebugMenuAddVarBool8("Aiming", "Free aim drive-by", &CSAControls::ms_bFreeAimDriveBy, nil);
+		DebugMenuAddVarBool8("Aiming", "Smart target switching", &CAiming::ms_bSmartSwitching, nil);
+		DebugMenuAddVarBool8("Aiming", "Aim friction", &CAiming::ms_bFriction, nil);
+		DebugMenuAddVar("Aiming", "Aim friction strength", &CAiming::ms_fFrictionStrength, nil, 0.05f, 0.0f, 1.0f);
+		DebugMenuAddVarBool8("Aiming", "Aim friction in free mode", &CAiming::ms_bFrictionInFreeMode, nil);
+		DebugMenuAddVarBool8("Aiming", "Crosshair bloom", &CAiming::ms_bBloom, nil);
+		DebugMenuAddVarBool8("Aiming", "Hitmarkers", &CAiming::ms_bHitmarkers, nil);
+		DebugMenuAddVarBool8("Aiming", "Hitmarker sound", &CAiming::ms_bHitmarkerSound, nil);
+#endif
+#ifdef AUDIO_OUTPUT_MODES
+		static const char *outputmodes[] = { "Auto", "Stereo", "Headphones", "5.1", "7.1" };
+		e = DebugMenuAddVar("Audio", "Output mode", &COutputMode::ms_nMode, [](){ DMAudio.RestartDevice(); },
+			1, 0, COutputMode::NUM_MODES-1, outputmodes);
+		DebugMenuEntrySetWrap(e, true);
+		DebugMenuAddVarBool8("Audio", "Reverb", &FrontEndMenuManager.m_PrefsDMA,
+			[](){ DMAudio.SetDynamicAcousticModelingStatus(FrontEndMenuManager.m_PrefsDMA); });
+		DebugMenuAddVarBool8("Audio", "EAX reverb", &COutputMode::ms_bEaxReverb, [](){ SampleManager.UpdateReverbType(); });
+		DebugMenuAddCmd("Audio", "Restart audio device", [](){ DMAudio.RestartDevice(); });
+#endif
 
 		CTweakVars::AddDBG("Debug");
 	}

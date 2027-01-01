@@ -141,6 +141,10 @@ public:
 	uint32   m_nVolume;
 	uint8    m_nPan;
 	uint32   m_nPosBeforeReset;
+#ifdef AUDIO_DEVICE_RECOVERY
+	uint32   m_nLastPos;	// sources of a device that's gone don't know it anymore
+	bool     m_bActiveBeforeReset;
+#endif
 	int32   m_nLoopCount;
 	
 	IDecoder *m_pSoundFile;
@@ -165,6 +169,9 @@ public:
 //public:
 	static void Initialise();
 	static void Terminate();
+#ifdef AUDIO_DEVICE_RECOVERY
+	static std::mutex &GetThreadMutex();	// second thread doesn't touch any stream or buffer while this is locked
+#endif
 	
 	CStream(ALuint *sources, ALuint (&buffers)[NUM_STREAMBUFFERS]);
 	~CStream();
@@ -187,8 +194,11 @@ public:
 	void Update(void);
 	void SetLoopCount(int32);
 	
+#ifdef AUDIO_DEVICE_RECOVERY
+	void UpdateLastPos();
+#endif
 	void ProviderInit();
-	void ProviderTerm();
+	void ProviderTerm(bool sourcesAreAlive = true);
 };
 
 #endif

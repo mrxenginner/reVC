@@ -154,6 +154,27 @@ public:
 		HORNHISTORY_SIZE = 5,
 		DRUNK_STEERING_BUFFER_SIZE = 10,
 	};
+
+	// Values of Mode. 0-3 are the original controller setups.
+	enum
+	{
+		SETUP_GTAIV = 4, // Setup 5
+#ifdef GTAIV_PAD_SETUP
+		NUM_SETUPS = 5,
+#else
+		NUM_SETUPS = 4,
+#endif
+	};
+
+	// What the d-pad does with the radio in SETUP_GTAIV
+	enum
+	{
+		RADIO_NO_CHANGE,
+		RADIO_NEXT_STATION,
+		RADIO_PREV_STATION,
+		RADIO_NEXT_TRACK,
+		RADIO_PREV_TRACK,
+	};
 	CControllerState NewState;
 	CControllerState OldState;
 	int16 SteeringLeftRightBuffer[DRUNK_STEERING_BUFFER_SIZE];
@@ -191,6 +212,11 @@ public:
 	static bool m_bDebugCamPCOn;
 	static bool bHasPlayerCheated;
 	static bool bInvertLook4Pad;
+	static bool bInvertLookX4Pad;
+	static float ms_fLookSensX, ms_fLookSensY;	// how fast the camera turns with a controller, 1.0 = as it always was
+	static float GetLookSensX(void) { return bInvertLookX4Pad ? -ms_fLookSensX : ms_fLookSensX; }
+	static float GetLookSensY(void) { return bInvertLook4Pad ? -ms_fLookSensY : ms_fLookSensY; }
+	static int8 ms_nPreferredSetup; // picked in the menu, -1 if none was
 	
 #ifdef GTA_PC_CONTROLS
 	static CKeyboardState OldKeyState;
@@ -281,6 +307,14 @@ public:
 	int16 SniperModeLookUpDown(void);
 	int16 LookAroundLeftRight(void);
 	int16 LookAroundUpDown(void);
+	bool IsUsingGTAIVSetup(void);
+	bool HydraulicsJustDown(void);
+	bool ToggleReplayJustDown(void);
+	int32 GetRadioChange(bool canSkipTrack);
+	int16 GetStateForScript(uint16 button);
+	void PickSetup(int16 setup);
+	void LoadSetup(int16 setup);
+	int16 GetSetupForSave(void);
 	void ResetAverageWeapon(void);
 	static void FixPadsAfterSave(void);
 	static void PrintErrorMessage(void);
@@ -288,12 +322,22 @@ public:
 	static char *EditString(char *pStr, int32 nSize);
 	static int32 *EditCodesForControls(int32 *pRsKeys, int32 nSize);
 	uint32 InputHowLongAgo(void);
+#ifdef PAD_SETTINGS
+	// Everything analog from a controller goes through these, with the values that the controller has. See padsettings.h
+	void ApplySticks(float leftX, float leftY, float rightX, float rightY);	// -1.0 - 1.0, positive is right/down
+	void ApplyTriggers(float left, float right);	// 0.0 - 1.0
+	static float GetTriggerForGame(float value);
+	static bool ApplyTriggerButton(int32 pad, int32 trigger, float value);	// for builds that only know if they are down
+#endif
+	int16 GetPitchUpDown(void);
 	void SetDrunkInputDelay(int32 delay) { DrunkDrivingBufferUsed = delay; }
 
 #ifdef XINPUT
 	static int XInputJoy1;
 	static int XInputJoy2;
 	void AffectFromXinput(uint32 pad);
+#elif defined SDL3_GAMEPAD && !defined RW_GL3
+	void AffectFromSdlGamepad(int32 player);
 #endif
 
 #ifdef GTA_PC_CONTROLS

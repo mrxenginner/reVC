@@ -2,6 +2,7 @@
 
 #ifdef AUDIO_OAL
 #include "channel.h"
+#include "outputmode.h"
 #include "sampman.h"
 
 #ifndef _WIN32
@@ -55,6 +56,10 @@ CChannel::CChannel()
 	Data = nil;
 	DataSize = 0;
 	bIs2DDefault = bForce2D = false;
+#ifdef AUDIO_DEVICE_RECOVERY
+	bStarted = bLooping = false;
+	SampleOffset = 0;
+#endif
 	SetDefault();
 }
 
@@ -137,10 +142,16 @@ void CChannel::Start()
 		alBufferiv(alBuffers[id], AL_LOOP_POINTS_SOFT, LoopPoints);
 	alSourcei(alSources[id], AL_BUFFER, alBuffers[id]);
 	alSourcePlay(alSources[id]);
+#ifdef AUDIO_DEVICE_RECOVERY
+	bStarted = true;
+#endif
 }
 
 void CChannel::Stop()
 {
+#ifdef AUDIO_DEVICE_RECOVERY
+	bStarted = false;
+#endif
 	if ( HasSource() )
 		alSourceStop(alSources[id]);
 }
@@ -164,12 +175,14 @@ bool CChannel::IsUsed()
 void CChannel::SetPitch(float pitch)
 {
 	if ( !HasSource() ) return;
+	Pitch = pitch;
 	alSourcef(alSources[id], AL_PITCH, pitch);
 }
 
 void CChannel::SetGain(float gain)
 {
 	if ( !HasSource() ) return;
+	Gain = gain;
 	alSourcef(alSources[id], AL_GAIN, gain);
 }
 	
@@ -196,6 +209,9 @@ void CChannel::SetLoopCount(uint32 count)
 
 	// 0: loop indefinitely, 1: play one time, 2: play two times etc... in our case controlled by audio manager
 	alSourcei(alSources[id], AL_LOOPING, count == 1 ? AL_FALSE : AL_TRUE);
+#ifdef AUDIO_DEVICE_RECOVERY
+	bLooping = count != 1;
+#endif
 }
 
 void CChannel::SetLoopPoints(ALint start, ALint end)
@@ -207,6 +223,14 @@ void CChannel::SetLoopPoints(ALint start, ALint end)
 void CChannel::SetPosition(float x, float y, float z)
 {
 	if ( !HasSource() ) return;
+	Position[0] = x; Position[1] = y; Position[2] = z;
+#ifdef AUDIO_OUTPUT_MODES
+	// Listener's orientation doesn't count for relative sources, so Y is up and -Z is the front.
+	// The game's own order makes no difference between front and behind, but stereo doesn't either.
+	if ( COutputMode::HasDirections() )
+		alSource3f(alSources[id], AL_POSITION, x, z, -y);
+	else
+#endif
 	alSource3f(alSources[id], AL_POSITION, x, y, z);
 	bForce2D = false;
 }
@@ -214,6 +238,7 @@ void CChannel::SetPosition(float x, float y, float z)
 void CChannel::SetDistances(float max, float min)
 {
 	if ( !HasSource() ) return;
+	Distances[0] = min; Distances[1] = max;
 	alSourcef   (alSources[id], AL_MAX_DISTANCE,       max);
 	alSourcef   (alSources[id], AL_REFERENCE_DISTANCE, min);
 	alSourcef   (alSources[id], AL_MAX_GAIN, 1.0f);
@@ -237,6 +262,9 @@ void CChannel::ClearBuffer()
 	if ( !HasSource() ) return;
 	alSourcei(alSources[id], AL_LOOPING, AL_FALSE);
 	alSourcei(alSources[id], AL_BUFFER, AL_NONE);
+#ifdef AUDIO_DEVICE_RECOVERY
+	bStarted = bLooping = false;
+#endif
 	Data = nil;
 	DataSize = 0;
 }
@@ -260,5 +288,35 @@ void CChannel::UpdateReverb(ALuint slot)
 	EAX3_SetReverbMix(alFilters[id], Mix);
 	alSource3i(alSources[id], AL_AUXILIARY_SEND_FILTER, slot, 0, alFilters[id]);
 }
+
+#ifdef AUDIO_DEVICE_RECOVERY
+// Only loops are continued. Audio manager thinks that they play until it stops them, all other sounds are just over.
+void CChannel::Suspend(bool sourceIsAlive)
+{
+	bStarted = bStarted && bLooping;
+	SampleOffset = 0;
+	if ( bStarted && sourceIsAlive )
+		alGetSourcei(alSources[id], AL_SAMPLE_OFFSET, &SampleOffset);
+}
+
+void CChannel::Resume()
+{
+	if ( !HasSource() || !bStarted || !Data ) return;
+
+	// these also set bForce2D
+	bool is2D = bForce2D;
+	if ( !is2D )
+	{
+		SetPosition(Position[0], Position[1], Position[2]);
+		SetDistances(Distances[1], Distances[0]);
+	}
+	SetPitch(Pitch);
+	SetGain(Gain);
+	alSourcei(alSources[id], AL_LOOPING, AL_TRUE);
+	Start();
+	if ( SampleOffset != 0 )
+		alSourcei(alSources[id], AL_SAMPLE_OFFSET, SampleOffset);
+}
+#endif
 
 #endif

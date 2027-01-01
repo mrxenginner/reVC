@@ -72,6 +72,10 @@
 #include "Occlusion.h"
 #include "Ropes.h"
 #include "postfx.h"
+#include "postprocessing.h"
+#include "renderscale.h"
+#include "motionvectors.h"
+#include "hdr.h"
 #include "custompipes.h"
 #include "screendroplets.h"
 #include "VarConsole.h"
@@ -530,6 +534,10 @@ Initialise3D(void *param)
 	if (RsRwInitialize(param))
 	{
 		POP_MEMID();
+
+#ifdef MULTISAMPLING
+		UpdateMultiSamplingLevel();
+#endif
 
 #ifdef DEBUGMENU
 		DebugMenuInit();
@@ -1343,6 +1351,9 @@ if(gbRenderFadingInEntities)
 	CAntennas::Render();
 	CSpecialFX::Render();
 	CRopes::Render();
+#ifdef RENDER_SCALE
+	CRenderScale::BeforeLights();
+#endif
 	CCoronas::Render();
 	CParticle::Render();
 	CPacManPickups::Render();
@@ -1416,6 +1427,9 @@ RenderEffects(void)
 	CSkidmarks::Render();
 	CAntennas::Render();
 	CRubbish::Render();
+#ifdef RENDER_SCALE
+	CRenderScale::BeforeLights();
+#endif
 	CCoronas::Render();
 	CParticle::Render();
 	CPacManPickups::Render();
@@ -1580,10 +1594,12 @@ Idle(void *arg)
 	{
 		// This is from SA, but it's nice for windowed mode
 #if defined(GTA_PC) && !defined(RW_GL3)
-		RwV2d pos;
-		pos.x = SCREEN_WIDTH / 2.0f;
-		pos.y = SCREEN_HEIGHT / 2.0f;
-		RsMouseSetPos(&pos);
+		if (!CDebugMenu::IsOpen()) {
+			RwV2d pos;
+			pos.x = SCREEN_WIDTH / 2.0f;
+			pos.y = SCREEN_HEIGHT / 2.0f;
+			RsMouseSetPos(&pos);
+		}
 #endif
 
 		tbStartTimer(0, "CnstrRenderList");
@@ -1608,6 +1624,13 @@ Idle(void *arg)
 		// This has to be done BEFORE RwCameraBeginUpdate
 		RwCameraSetFarClipPlane(Scene.camera, CTimeCycle::GetFarClip());
 		RwCameraSetFogDistance(Scene.camera, CTimeCycle::GetFogStart());
+#endif
+
+#ifdef RENDER_SCALE
+		CRenderScale::Begin(Scene.camera);
+#endif
+#ifdef MOTION_VECTORS
+		CMotionVectors::Begin(Scene.camera);
 #endif
 
 		if(CWeather::LightningFlash && !CCullZones::CamNoRain()){
@@ -1638,6 +1661,14 @@ Idle(void *arg)
 		RenderDebugShit();
 		RenderEffects();
 
+#ifdef MOTION_VECTORS
+		CMotionVectors::End(Scene.camera);
+#endif
+
+#ifdef RENDER_SCALE
+		CRenderScale::End(Scene.camera); // the rest is drawn with all pixels of the screen
+#endif
+
 		if((TheCamera.m_BlurType == MOTION_BLUR_NONE || TheCamera.m_BlurType == MOTION_BLUR_LIGHT_SCENE) &&
 		   TheCamera.m_ScreenReductionPercentage > 0.0f)
 		        TheCamera.SetMotionBlurAlpha(150);
@@ -1651,6 +1682,15 @@ Idle(void *arg)
 		tbStartTimer(0, "RenderMotionBlur");
 		TheCamera.RenderMotionBlur();
 		tbEndTimer("RenderMotionBlur");
+
+#ifdef POST_PROCESSING
+		tbStartTimer(0, "PostProcessing");
+		CPostProcessing::Render(Scene.camera); // before the HUD, that should stay as it is
+#ifdef HDR_OUTPUT
+		CHDR::Render(Scene.camera);
+#endif
+		tbEndTimer("PostProcessing");
+#endif
 
 		tbStartTimer(0, "Render2dStuff");
 		Render2dStuff();
@@ -1700,7 +1740,14 @@ Idle(void *arg)
 		ProcessSlowMode();
 	return;
 
-popret:	POP_MEMID();	// MEMID_RENDER
+popret:
+#ifdef MOTION_VECTORS
+	CMotionVectors::Cancel(Scene.camera);
+#endif
+#ifdef RENDER_SCALE
+	CRenderScale::Cancel(Scene.camera);
+#endif
+	POP_MEMID();	// MEMID_RENDER
 }
 
 void

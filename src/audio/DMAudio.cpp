@@ -26,6 +26,26 @@ cDMAudio::Service(void)
 	AudioManager.Service();
 }
 
+#ifdef AUDIO_DEVICE_RECOVERY
+void
+cDMAudio::RestartDevice(void)
+{
+	SampleManager.RestartDevice();
+}
+
+bool8
+cDMAudio::IsDeviceRestarting(void)
+{
+	return SampleManager.IsDeviceRestarting();
+}
+
+bool8
+cDMAudio::IsDeviceMissing(void)
+{
+	return SampleManager.IsDeviceMissing();
+}
+#endif
+
 int32
 cDMAudio::CreateEntity(eAudioType type, void *UID)
 {

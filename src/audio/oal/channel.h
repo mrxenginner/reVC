@@ -22,6 +22,10 @@ class CChannel
 	float  Position[3];
 	float  Distances[2];
 	ALint  LoopPoints[2];
+#ifdef AUDIO_DEVICE_RECOVERY
+	bool   bStarted, bLooping;
+	ALint  SampleOffset;
+#endif
 public:
 	static void InitChannels();
 	static void DestroyChannels();
@@ -48,6 +52,10 @@ public:
 	void ClearBuffer();
 	void SetReverbMix(ALuint slot, float mix);
 	void UpdateReverb(ALuint slot);
+#ifdef AUDIO_DEVICE_RECOVERY
+	void Suspend(bool sourceIsAlive);	// before its source is deleted
+	void Resume();	// when there is a new one
+#endif
 };
 
 #endif

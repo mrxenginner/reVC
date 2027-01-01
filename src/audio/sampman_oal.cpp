@@ -42,6 +42,11 @@
 #include <condition_variable>
 #endif
 #include "oal/stream.h"
+#ifdef AUDIO_DEVICE_RECOVERY
+#include <chrono>
+#include "oal/audiodevice.h"
+#include "oal/outputmode.h"
+#endif
 
 #include "AudioManager.h"
 #include "MusicManager.h"
@@ -154,7 +159,11 @@ bool IsFXSupported()
 
 void EAX_SetAll(const EAXLISTENERPROPERTIES *allparameters)
 {
+#ifdef AUDIO_OUTPUT_MODES
+	if ( usingEAX || usingEAX3 || COutputMode::ms_bEaxReverb )
+#else
 	if ( usingEAX || usingEAX3 )
+#endif
 		EAX3_Set(ALEffect, allparameters);
 	else
 		EFX_Set(ALEffect, allparameters);
@@ -167,6 +176,33 @@ add_providers()
 
 	static ALDeviceList DeviceList;
 	ALDeviceList *pDeviceList = &DeviceList;
+
+#ifdef AUDIO_DEVICE_RECOVERY
+	// Names don't depend on the device, so the menu has them even if there isn't one yet
+	if ( pDeviceList->GetNumDevices() == 0 )
+	{
+		static char names[][20] = { "OPENAL SOFT", "OPENAL SOFT EAX", "OPENAL SOFT EAX3" };
+		bool fx = alGetEnumValue("AL_EFFECT_EAXREVERB") != 0;
+#ifdef AUDIO_OUTPUT_MODES
+		int n = 1; // the kind of reverb is a setting of its own
+#else
+		int n = fx ? ARRAY_SIZE(names) : 1;
+#endif
+		for ( int i = 0; i < n; i++ )
+		{
+			providers[i].id = NULL;
+			strcpy(providers[i].name, names[i]);
+			providers[i].sources = MAX_DIGITAL_MIXER_CHANNELS;
+			providers[i].bSupportsFx = fx;
+			SampleManager.Set3DProviderName(i, providers[i].name);
+		}
+		for ( int i = n; i < MAXPROVIDERS; i++ )
+			SampleManager.Set3DProviderName(i, NULL);
+		SampleManager.SetNum3DProvidersAvailable(n);
+		defaultProvider = 0;
+		return;
+	}
+#endif
 
 	if ((pDeviceList) && (pDeviceList->GetNumDevices()))
 	{
@@ -192,6 +228,7 @@ add_providers()
 				|| pDeviceList->IsExtensionSupported(i, ADEXT_EAX5) )
 			{ 
 				providers[n - 1].bSupportsFx = true;
+#ifndef AUDIO_OUTPUT_MODES // the kind of reverb is a setting of its own there
 				if ( n < MAXPROVIDERS )
 				{ 
 					providers[n].id = pDeviceList->GetDeviceName(i);
@@ -211,6 +248,7 @@ add_providers()
 					SampleManager.Set3DProviderName(n, providers[n].name);
 					n++;
 				}
+#endif
 			}
 		}
 		SampleManager.SetNum3DProvidersAvailable(n);
@@ -753,6 +791,18 @@ cSampleManager::IsMP3RadioChannelAvailable(void)
 	return nNumMP3s != 0;
 }
 
+void
+cSampleManager::SkipMP3Track(bool8 bForward)
+{
+	if ( !_bIsMp3Active || nNumMP3s == 0 )
+		return;
+
+	// Starting the MP3 player while it's active goes to the next track
+	if ( !bForward )
+		_CurMP3Index = (_CurMP3Index + 2 * nNumMP3s - 2) % nNumMP3s;
+	StartStreamedFile(STREAMED_SOUND_RADIO_MP3_PLAYER, 0);
+}
+
 
 void cSampleManager::ReleaseDigitalHandle(void)
 {
@@ -763,6 +813,304 @@ void cSampleManager::ReacquireDigitalHandle(void)
 {
 	// TODO? alcProcessContext
 }
+
+// Everything that belongs to the current context
+static void
+CreateALObjects(void)
+{
+	alListenerf (AL_GAIN,     1.0f);
+	alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f);
+	alListener3f(AL_VELOCITY, 0.0f, 0.0f, 0.0f);
+	ALfloat orientation[6] = { 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };
+	alListenerfv(AL_ORIENTATION, orientation);
+	
+	alDistanceModel(AL_INVERSE_DISTANCE_CLAMPED);
+	
+	if ( alcIsExtensionPresent(ALDevice, (ALCchar*)ALC_EXT_EFX_NAME) )
+	{ 
+		_effectsSupported = providers[0].bSupportsFx;
+		alGenAuxiliaryEffectSlots(1, &ALEffectSlot);
+		alGenEffects(1, &ALEffect);
+	}
+
+	alGenSources(MAX_STREAMS*2, ALStreamSources[0]);
+	for ( int32 i = 0; i < MAX_STREAMS; i++ )
+	{
+		alGenBuffers(NUM_STREAMBUFFERS, ALStreamBuffers[i]);
+		alSourcei(ALStreamSources[i][0], AL_SOURCE_RELATIVE, AL_TRUE);
+		alSource3f(ALStreamSources[i][0], AL_POSITION, 0.0f, 0.0f, 0.0f);
+		alSourcef(ALStreamSources[i][0], AL_GAIN, 1.0f);
+		alSourcei(ALStreamSources[i][1], AL_SOURCE_RELATIVE, AL_TRUE);
+		alSource3f(ALStreamSources[i][1], AL_POSITION, 0.0f, 0.0f, 0.0f);
+		alSourcef(ALStreamSources[i][1], AL_GAIN, 1.0f);
+	} 
+	
+	CChannel::InitChannels();
+
+	for ( int32 i = 0; i < MAXCHANNELS; i++ )
+		aChannel[i].Init(i);
+	for ( int32 i = 0; i < MAX2DCHANNELS; i++ )
+		aChannel[MAXCHANNELS+i].Init(MAXCHANNELS+i, true);
+	
+	if ( IsFXSupported() )
+	{
+		/**/
+		alAuxiliaryEffectSloti(ALEffectSlot, AL_EFFECTSLOT_EFFECT, ALEffect);
+		/**/
+		
+		for ( int32 i = 0; i < MAXCHANNELS; i++ )
+			aChannel[i].SetReverbMix(ALEffectSlot, 0.0f);
+	}
+}
+
+static void
+DeleteALObjects(void)
+{
+	// Their sources use the effect slot
+	CChannel::DestroyChannels();
+
+	if ( IsFXSupported() )
+	{
+		if ( alIsEffect(ALEffect) )
+		{
+			alEffecti(ALEffect, AL_EFFECT_TYPE, AL_EFFECT_NULL);
+			alDeleteEffects(1, &ALEffect);
+			ALEffect = AL_EFFECT_NULL;
+		}
+		
+		if (alIsAuxiliaryEffectSlot(ALEffectSlot))
+		{
+			alAuxiliaryEffectSloti(ALEffectSlot, AL_EFFECTSLOT_EFFECT, AL_EFFECT_NULL);
+			
+			alDeleteAuxiliaryEffectSlots(1, &ALEffectSlot);
+			ALEffectSlot = AL_EFFECTSLOT_NULL;
+		}
+	}
+
+	for ( int32 i = 0; i < MAX_STREAMS; i++ )
+	{
+		alDeleteBuffers(NUM_STREAMBUFFERS, ALStreamBuffers[i]);
+	}
+	alDeleteSources(MAX_STREAMS*2, ALStreamSources[0]);
+}
+
+#ifdef AUDIO_DEVICE_RECOVERY
+// Windows often changes devices several times in a row, i.e. while a screen with speakers wakes up. We wait until it's quiet for a while.
+#define DEVICE_SETTLE_TIME 750
+#define DEVICE_MAX_SETTLE_TIME 4000
+#define DEVICE_MIN_RETRY_TIME 1000
+#define DEVICE_MAX_RETRY_TIME 10000
+#define DEVICE_STUCK_TIME 3000
+
+static bool gbSilentDevice;	// there is nothing to play on
+static bool gbSearchingDevice;	// something happened, and we don't know yet what to use
+static bool gbSettlingDevice;	// Windows has told that, so there can be more to come
+static bool gbForceOpen;	// even if it's the same device again
+static uint32 gDeviceOpenTime, gDeviceFirstEventTime;
+static uint32 gDeviceRetryTime;
+static uint32 gDeviceStartTime;	// when current one was opened
+static uint32 gDeviceLastUpdate;
+static ALCint64SOFT gDeviceClock;
+static uint32 gDeviceClockTime;
+
+// Game's timer doesn't run when it's paused
+static uint32
+GetDeviceTime(void)
+{
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+static void
+ResetDeviceState(uint32 time)
+{
+	gbSearchingDevice = false;
+	gbSettlingDevice = false;
+	gbForceOpen = false;
+	gDeviceRetryTime = DEVICE_MIN_RETRY_TIME;
+	gDeviceStartTime = time;
+	gDeviceLastUpdate = time;
+	gDeviceClock = -1;
+	gDeviceClockTime = time;
+}
+
+static void
+SearchDevice(uint32 time, uint32 delay, bool force)
+{
+	if ( !gbSettlingDevice )
+		gDeviceFirstEventTime = time;
+	gbSearchingDevice = true;
+	gbSettlingDevice = true;
+	gbForceOpen |= force;
+	gDeviceOpenTime = time + delay;
+	if ( gDeviceOpenTime - gDeviceFirstEventTime > DEVICE_MAX_SETTLE_TIME )
+		gDeviceOpenTime = gDeviceFirstEventTime + DEVICE_MAX_SETTLE_TIME;
+}
+
+// Nobody has told us anything, so try it less and less often
+static void
+RetryDevice(uint32 time)
+{
+	if ( gbSearchingDevice )
+		return;
+	gbSearchingDevice = true;
+	gbForceOpen = true;
+	gDeviceOpenTime = time + gDeviceRetryTime;
+	gDeviceRetryTime = Min(gDeviceRetryTime * 2, DEVICE_MAX_RETRY_TIME);
+}
+
+// Some drivers just stop after sleep and don't tell anybody
+static bool
+IsDeviceStuck(uint32 time, uint32 timeSinceLastUpdate)
+{
+	static LPALCGETINTEGER64VSOFT getInteger64v = (LPALCGETINTEGER64VSOFT)alcGetProcAddress(NULL, "alcGetInteger64vSOFT");
+
+	if ( getInteger64v == NULL || !alcIsExtensionPresent(ALDevice, "ALC_SOFT_device_clock") )
+		return false;
+
+	ALCint64SOFT clock = -1;
+	getInteger64v(ALDevice, ALC_DEVICE_CLOCK_SOFT, 1, &clock);
+	// Don't count the time in which we didn't look
+	if ( clock != gDeviceClock || clock < 0 || timeSinceLastUpdate > 250 )
+	{
+		gDeviceClock = clock;
+		gDeviceClockTime = time;
+		return false;
+	}
+	return time - gDeviceClockTime > DEVICE_STUCK_TIME;
+}
+
+static bool
+IsDeviceConnected(void)
+{
+	if ( !alcIsExtensionPresent(ALDevice, "ALC_EXT_disconnect") )
+		return true;
+
+	ALCint connected = ALC_TRUE;
+	alcGetIntegerv(ALDevice, ALC_CONNECTED, 1, &connected);
+	return connected != ALC_FALSE;
+}
+
+// Everything goes on where it was, except for sounds that aren't loops
+static void
+SwitchDevice(const CAudioDevice::Output &output, bool silent, bool oldIsAlive)
+{
+	CAudioDevice::Output old = { ALDevice, ALContext };
+	int provider = curprovider;
+
+	std::lock_guard<std::mutex> lock(CStream::GetThreadMutex());
+
+	for ( int32 i = 0; i < MAX_STREAMS; i++ )
+	{
+		if ( aStream[i]->IsOpened() )
+			aStream[i]->ProviderTerm(oldIsAlive);
+	}
+	for ( int32 i = 0; i < NUM_CHANNELS; i++ )
+		aChannel[i].Suspend(oldIsAlive);
+
+	release_existing();
+	DeleteALObjects();
+
+	ALDevice = output.device;
+	ALContext = output.context;
+	alcMakeContextCurrent(ALContext);
+	CAudioDevice::CloseLater(old);
+#ifdef AUDIO_OUTPUT_MODES
+	COutputMode::DeviceChanged(silent ? NULL : ALDevice);
+#endif
+
+	CreateALObjects();
+	curprovider = -1;
+	set_new_provider(provider);
+	_fPrevEaxRatioDestination = -1.0f; // so that UpdateReverb sets it again
+
+	for ( int32 i = 0; i < NUM_CHANNELS; i++ )
+		aChannel[i].Resume();
+	for ( int32 i = 0; i < MAX_STREAMS; i++ )
+	{
+		if ( aStream[i]->IsOpened() )
+			aStream[i]->ProviderInit();
+	}
+
+	gbSilentDevice = silent;
+	gDeviceClock = -1;
+	debug("Audio: %s\n", silent ? "no output device, waiting for one" : "switched to the current output device");
+}
+
+void
+cSampleManager::UpdateDevice(void)
+{
+	if ( !_bSampmanInitialised )
+		return;
+
+	uint32 time = GetDeviceTime();
+	uint32 timeSinceLastUpdate = time - gDeviceLastUpdate;
+	gDeviceLastUpdate = time;
+
+	uint32 events = CAudioDevice::TakeEvents();
+	if ( events != 0 )
+	{
+		SearchDevice(time, events & CAudioDevice::EVENT_RESTART ? 0 : DEVICE_SETTLE_TIME, (events & (CAudioDevice::EVENT_RESTART | CAudioDevice::EVENT_RESUMED)) != 0);
+		gDeviceRetryTime = DEVICE_MIN_RETRY_TIME;
+	}
+
+	if ( gbSilentDevice )
+		CAudioDevice::RenderSilent(ALDevice, timeSinceLastUpdate);
+	else if ( !IsDeviceConnected() || IsDeviceStuck(time, timeSinceLastUpdate) )
+	{
+		CAudioDevice::Output silent;
+		if ( CAudioDevice::OpenSilent(silent) )
+			SwitchDevice(silent, true, false);
+		// It can be one that always fails right after it was opened
+		if ( time - gDeviceStartTime > DEVICE_MAX_RETRY_TIME )
+			gDeviceRetryTime = DEVICE_MIN_RETRY_TIME;
+		if ( !CAudioDevice::IsOpening() )
+			RetryDevice(time);
+	}
+
+	CAudioDevice::Output output;
+	switch ( CAudioDevice::TakeResult(output) )
+	{
+		case CAudioDevice::RESULT_OPENED:
+			SwitchDevice(output, false, gbSilentDevice || IsDeviceConnected());
+			gDeviceStartTime = time;
+			break;
+		case CAudioDevice::RESULT_UNCHANGED:	// but it can be gone since then
+		case CAudioDevice::RESULT_FAILED:
+			if ( gbSilentDevice || !IsDeviceConnected() )
+				RetryDevice(time);
+			break;
+		default:
+			break;
+	}
+
+	if ( gbSearchingDevice && (int32)(time - gDeviceOpenTime) >= 0 && !CAudioDevice::IsOpening() )
+	{
+		CAudioDevice::RequestOpen(!gbForceOpen && !gbSilentDevice);
+		gbSearchingDevice = false;
+		gbSettlingDevice = false;
+		gbForceOpen = false;
+	}
+}
+
+void
+cSampleManager::RestartDevice(void)
+{
+	if ( _bSampmanInitialised )
+		CAudioDevice::AddEvent(CAudioDevice::EVENT_RESTART);
+}
+
+bool8
+cSampleManager::IsDeviceRestarting(void)
+{
+	return CAudioDevice::IsOpening() || (gbSearchingDevice && !gbSilentDevice);
+}
+
+bool8
+cSampleManager::IsDeviceMissing(void)
+{
+	return gbSilentDevice;
+}
+#endif
 
 bool8
 cSampleManager::Initialise(void)
@@ -852,9 +1200,45 @@ cSampleManager::Initialise(void)
 						};
 		
 		ALDevice  = alcOpenDevice(providers[index].id);
+#ifdef AUDIO_DEVICE_RECOVERY
+#ifdef AUDIO_OUTPUT_MODES
+		ALCint modeAttr[COutputMode::MAX_ATTRIBUTES];
+		if ( ALDevice != NULL )
+		{
+			COutputMode::GetAttributes(ALDevice, modeAttr);
+			ALContext = alcCreateContext(ALDevice, modeAttr);
+		}
+#else
+		if ( ALDevice != NULL )
+			ALContext = alcCreateContext(ALDevice, attr);
+#endif
+
+		// The game can start without a device, and uses the first one that comes
+		gbSilentDevice = false;
+		if ( ALContext == NULL )
+		{
+			if ( ALDevice != NULL )
+				alcCloseDevice(ALDevice);
+			ALDevice = NULL;
+
+			CAudioDevice::Output silent;
+			if ( !CAudioDevice::OpenSilent(silent) )
+			{
+				CStream::Terminate();
+				return FALSE;
+			}
+			ALDevice = silent.device;
+			ALContext = silent.context;
+			gbSilentDevice = true;
+		}
+#ifdef AUDIO_OUTPUT_MODES
+		COutputMode::DeviceChanged(gbSilentDevice ? NULL : ALDevice);
+#endif
+#else
 		ASSERT(ALDevice != NULL);
 		
 		ALContext = alcCreateContext(ALDevice, attr);
+#endif
 		ASSERT(ALContext != NULL);
 		
 		alcMakeContextCurrent(ALContext);
@@ -867,50 +1251,15 @@ cSampleManager::Initialise(void)
 			return FALSE;
 		}
 		
-		alListenerf (AL_GAIN,     1.0f);
-		alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f);
-		alListener3f(AL_VELOCITY, 0.0f, 0.0f, 0.0f);
-		ALfloat orientation[6] = { 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };
-		alListenerfv(AL_ORIENTATION, orientation);
-		
-		alDistanceModel(AL_INVERSE_DISTANCE_CLAMPED);
-		
-		if ( alcIsExtensionPresent(ALDevice, (ALCchar*)ALC_EXT_EFX_NAME) )
-		{ 
-			_effectsSupported = providers[index].bSupportsFx;
-			alGenAuxiliaryEffectSlots(1, &ALEffectSlot);
-			alGenEffects(1, &ALEffect);
-		}
-
-		alGenSources(MAX_STREAMS*2, ALStreamSources[0]);
-		for ( int32 i = 0; i < MAX_STREAMS; i++ )
-		{
-			alGenBuffers(NUM_STREAMBUFFERS, ALStreamBuffers[i]);
-			alSourcei(ALStreamSources[i][0], AL_SOURCE_RELATIVE, AL_TRUE);
-			alSource3f(ALStreamSources[i][0], AL_POSITION, 0.0f, 0.0f, 0.0f);
-			alSourcef(ALStreamSources[i][0], AL_GAIN, 1.0f);
-			alSourcei(ALStreamSources[i][1], AL_SOURCE_RELATIVE, AL_TRUE);
-			alSource3f(ALStreamSources[i][1], AL_POSITION, 0.0f, 0.0f, 0.0f);
-			alSourcef(ALStreamSources[i][1], AL_GAIN, 1.0f);
-		} 
-		
-		CChannel::InitChannels();
-
-		for ( int32 i = 0; i < MAXCHANNELS; i++ )
-			aChannel[i].Init(i);
-		for ( int32 i = 0; i < MAX2DCHANNELS; i++ )
-			aChannel[MAXCHANNELS+i].Init(MAXCHANNELS+i, true);
-		
-		if ( IsFXSupported() )
-		{
-			/**/
-			alAuxiliaryEffectSloti(ALEffectSlot, AL_EFFECTSLOT_EFFECT, ALEffect);
-			/**/
-			
-			for ( int32 i = 0; i < MAXCHANNELS; i++ )
-				aChannel[i].SetReverbMix(ALEffectSlot, 0.0f);
-		}
+		CreateALObjects();
 	}
+
+#ifdef AUDIO_DEVICE_RECOVERY
+	CAudioDevice::Initialise();
+	ResetDeviceState(GetDeviceTime());
+	if ( gbSilentDevice )
+		RetryDevice(GetDeviceTime());
+#endif
 
 	{	
 		for ( int32 i = 0; i < TOTAL_STREAMED_SOUNDS; i++ )
@@ -1079,37 +1428,17 @@ cSampleManager::Initialise(void)
 void
 cSampleManager::Terminate(void)
 {
+#ifdef AUDIO_DEVICE_RECOVERY
+	CAudioDevice::Terminate();
+#endif
+
 	for (int32 i = 0; i < MAX_STREAMS; i++)
 		aStream[i]->Close();
 
 	for ( int32 i = 0; i < NUM_CHANNELS; i++ )
 		aChannel[i].Term();
 
-	if ( IsFXSupported() )
-	{
-		if ( alIsEffect(ALEffect) )
-		{
-			alEffecti(ALEffect, AL_EFFECT_TYPE, AL_EFFECT_NULL);
-			alDeleteEffects(1, &ALEffect);
-			ALEffect = AL_EFFECT_NULL;
-		}
-		
-		if (alIsAuxiliaryEffectSlot(ALEffectSlot))
-		{
-			alAuxiliaryEffectSloti(ALEffectSlot, AL_EFFECTSLOT_EFFECT, AL_EFFECT_NULL);
-			
-			alDeleteAuxiliaryEffectSlots(1, &ALEffectSlot);
-			ALEffectSlot = AL_EFFECTSLOT_NULL;
-		}
-	}
-
-	for ( int32 i = 0; i < MAX_STREAMS; i++ )
-	{
-		alDeleteBuffers(NUM_STREAMBUFFERS, ALStreamBuffers[i]);
-	}
-	alDeleteSources(MAX_STREAMS*2, ALStreamSources[0]);
-	
-	CChannel::DestroyChannels();
+	DeleteALObjects();
 	
 	if ( ALContext )
 	{
@@ -1472,6 +1801,8 @@ bool8 cSampleManager::UpdateReverb(void)
 	
 #ifdef JUICY_OAL
 	if ( usingEAX3 || _usingEFX )
+#elif defined(AUDIO_OUTPUT_MODES)
+	if ( usingEAX3 || COutputMode::ms_bEaxReverb )
 #else
 	if ( usingEAX3 )
 #endif
@@ -1507,6 +1838,22 @@ bool8 cSampleManager::UpdateReverb(void)
 	
 	return TRUE;
 }
+
+#ifdef AUDIO_OUTPUT_MODES
+void
+cSampleManager::UpdateReverbType(void)
+{
+	if ( !_bSampmanInitialised || !IsFXSupported() || curprovider == -1 )
+		return;
+
+	if ( COutputMode::ms_bEaxReverb )
+		EAX_SetAll(&StartEAX3);
+	else
+		EAX_SetAll(&EAX30_ORIGINAL_PRESETS[EAX_ENVIRONMENT_CAVE]);
+	alAuxiliaryEffectSloti(ALEffectSlot, AL_EFFECTSLOT_EFFECT, ALEffect);
+	_fPrevEaxRatioDestination = -1.0f; // so that UpdateReverb sets it again
+}
+#endif
 
 void
 cSampleManager::SetChannelReverbFlag(uint32 nChannel, bool8 nReverbFlag)
@@ -2023,7 +2370,12 @@ cSampleManager::Service(void)
 		CStream *stream = aStream[i];
 		
 		if ( stream->IsOpened() )
+		{
 			stream->Update();
+#ifdef AUDIO_DEVICE_RECOVERY
+			stream->UpdateLastPos();
+#endif
+		}
 	}
 }
 

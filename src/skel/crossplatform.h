@@ -8,6 +8,8 @@
 
 #ifdef LIBRW_SDL2
 #include <SDL.h>
+#elif defined(LIBRW_SDL3)
+#include <SDL3/SDL.h>
 #endif
 
 // This is the common include for platform/renderer specific skeletons(glfw.cpp, win.cpp etc.) and using cross platform things (like Windows directories wrapper, platform specific global arrays etc.) 
@@ -72,7 +74,7 @@ int _caserename(const char *old_filename, const char *new_filename);
 #if defined(RW_GL3)
 typedef struct
 {
-#if defined(LIBRW_SDL2)
+#if defined(LIBRW_SDL2) || defined(LIBRW_SDL3)
     SDL_Window* window;
 #else
     GLFWwindow* window;
@@ -181,7 +183,7 @@ void GetDateFormat(int, int, SYSTEMTIME*, int, char*, int);
 
 #ifdef __SWITCH__
 
-#ifndef LIBRW_SDL2
+#if !defined(LIBRW_SDL2) && !defined(LIBRW_SDL3)
 // tweak glfw values for switch to match expected pc bindings
 #ifdef GLFW_GAMEPAD_BUTTON_A
     #undef GLFW_GAMEPAD_BUTTON_A

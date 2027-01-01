@@ -5,9 +5,10 @@ float4 lm : register(c1);
  
 struct PS_INPUT
 {
-	float4 Color	: COLOR0;
+	float4 Position	: POSITION;
 	float3 Tex0	: TEXCOORD0;
 	float2 Tex1	: TEXCOORD1;
+	float4 Color	: COLOR0;
 };
 
 float4

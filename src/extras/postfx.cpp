@@ -12,6 +12,9 @@
 #include "Camera.h"
 #include "MBlur.h"
 #include "postfx.h"
+#include "postprocessing.h"
+#include "renderscale.h"
+#include "hdr.h"
 
 RwRaster *CPostFX::pFrontBuffer;
 RwRaster *CPostFX::pBackBuffer;
@@ -43,6 +46,9 @@ CPostFX::InitOnce(void)
 	u_blurcolor = rw::gl3::registerUniform("u_blurcolor");
 	u_contrastAdd = rw::gl3::registerUniform("u_contrastAdd");
 	u_contrastMult = rw::gl3::registerUniform("u_contrastMult");
+#endif
+#ifdef POST_PROCESSING
+	CPostProcessing::InitOnce();
 #endif
 }
 
@@ -146,9 +152,9 @@ CPostFX::Open(RwCamera *cam)
 
 
 #ifdef RW_D3D9
-#include "shaders/obj/colourfilterVC_PS.inc"
+#include D3DSHADER(shaders/obj/colourfilterVC_PS.inc, shaders/d3d11/colourfilterVC_PS.inc)
 	colourfilterVC_PS = rw::d3d::createPixelShader(colourfilterVC_PS_cso);
-#include "shaders/obj/contrastPS.inc"
+#include D3DSHADER(shaders/obj/contrastPS.inc, shaders/d3d11/contrastPS.inc)
 	contrast_PS = rw::d3d::createPixelShader(contrastPS_cso);
 #endif
 #ifdef RW_OPENGL
@@ -178,6 +184,15 @@ CPostFX::Open(RwCamera *cam)
 void
 CPostFX::Close(void)
 {
+#ifdef RENDER_SCALE
+	CRenderScale::Close();
+#endif
+#ifdef POST_PROCESSING
+	CPostProcessing::Close();
+#ifdef HDR_OUTPUT
+	CHDR::Close();
+#endif
+#endif
 	if(pFrontBuffer){
 		RwRasterDestroy(pFrontBuffer);
 		pFrontBuffer = nil;

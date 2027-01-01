@@ -10,6 +10,9 @@ env:
   GLFW_BASE: "glfw-3.3.2.bin.WIN32"
   GLFW_FILE: "glfw-3.3.2.bin.WIN32.zip"
   GLFW_URL: "https://github.com/glfw/glfw/releases/download/3.3.2/glfw-3.3.2.bin.WIN32.zip"
+  SDL3_BASE: "SDL3-3.4.2"
+  SDL3_FILE: "SDL3-devel-3.4.2-VC.zip"
+  SDL3_URL: "https://github.com/libsdl-org/SDL/releases/download/release-3.4.2/SDL3-devel-3.4.2-VC.zip"
 jobs:
   build:
     runs-on: windows-latest
@@ -32,9 +35,16 @@ jobs:
       name: Unpack archives
       run: |
           7z x ${{env.GLFW_FILE}}
+    - name: Download SDL3
+      uses: carlosperate/download-file-action@v1.0.3
+      with:
+        file-url: ${{env.SDL3_URL}}
+    - name: Unpack SDL3
+      run: |
+          7z x ${{env.SDL3_FILE}}
     - name: Configure build
       run: |
-        ./premake5 vs2019 --with-librw --no-full-paths --glfwdir32=${{env.GLFW_BASE}}
+        ./premake5 vs2019 --with-librw --no-full-paths --glfwdir32=${{env.GLFW_BASE}} --sdl3dir=${{env.SDL3_BASE}}
     - name: Build
       run: |
         msbuild -m build/reVC.sln /property:Configuration=${{matrix.buildtype}} /property:Platform=${{matrix.platform}}
@@ -45,6 +55,7 @@ jobs:
       run: |
         mv ./bin/${{matrix.platform}}/${{matrix.buildtype}}/reVC.exe ./gamefiles/
         mv ./bin/${{matrix.platform}}/${{matrix.buildtype}}/reVC.pdb ./gamefiles/
+        mv ./bin/${{matrix.platform}}/${{matrix.buildtype}}/SDL3.dll ./gamefiles/
     - if: contains(matrix.platform, 'oal')
       name: Move dynamic dependencies to gamefiles
       run: |

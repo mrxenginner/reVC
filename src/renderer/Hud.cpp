@@ -1,6 +1,8 @@
 #include "common.h"
 
 #include "Camera.h"
+#include "sacontrols.h"
+#include "aiming.h"
 #include "DMAudio.h"
 #include "Clock.h"
 #include "Darkel.h"
@@ -259,6 +261,17 @@ void CHud::Draw()
 			}
 		}
 
+#ifdef SA_CONTROLS
+		// The target has a marker of its own
+		if (CSAControls::IsOn() && playerPed->m_pPointGunAt)
+			DrawCrossHairPC = false;
+		bool driveBy = CSAControls::IsDriveByAiming();
+		if (driveBy)
+			DrawCrossHairPC = true;
+#else
+		const bool driveBy = false;
+#endif
+
 		if (DrawCrossHair || DrawCrossHairPC) {
 			RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void *)rwFILTERLINEAR);
 
@@ -269,26 +282,31 @@ void CHud::Draw()
 			float fStep = Sin((CTimer::GetTimeInMilliseconds() & 1023)/1024.0f * 6.28f);
 			float fMultBright = SpriteBrightness * 0.03f * (0.25f * fStep + 0.75f);
 			CRect rect;
-			if (DrawCrossHairPC && TheCamera.Cams[TheCamera.ActiveCam].Using3rdPersonMouseCam()) {
+#ifdef MODERN_AIMING
+			const float size = 32.0f * CAiming::GetCrosshairScale();
+#else
+			const float size = 32.0f;
+#endif
+			if (DrawCrossHairPC && (TheCamera.Cams[TheCamera.ActiveCam].Using3rdPersonMouseCam() || driveBy)) {
 				float f3rdX = SCREEN_WIDTH * TheCamera.m_f3rdPersonCHairMultX;
 				float f3rdY = SCREEN_HEIGHT * TheCamera.m_f3rdPersonCHairMultY;
 #ifdef ASPECT_RATIO_SCALE
 				f3rdY -= SCREEN_SCALE_Y(2.0f);
 #endif
 				if (playerPed && (WeaponType == WEAPONTYPE_M4 || WeaponType == WEAPONTYPE_RUGER || WeaponType == WEAPONTYPE_M60)) {
-					rect.left = f3rdX - SCREEN_SCALE_X(32.0f * 0.6f);
-					rect.top = f3rdY - SCREEN_SCALE_Y(32.0f  * 0.6f);
-					rect.right = f3rdX + SCREEN_SCALE_X(32.0f * 0.6f);
-					rect.bottom = f3rdY + SCREEN_SCALE_Y(32.0f  * 0.6f);
+					rect.left = f3rdX - SCREEN_SCALE_X(size * 0.6f);
+					rect.top = f3rdY - SCREEN_SCALE_Y(size  * 0.6f);
+					rect.right = f3rdX + SCREEN_SCALE_X(size * 0.6f);
+					rect.bottom = f3rdY + SCREEN_SCALE_Y(size  * 0.6f);
 
 					Sprites[HUD_SITEM16].Draw(CRect(rect), CRGBA(255, 255, 255, 255),
 						0.0f, 0.0f,  1.0f, 0.0f,  0.0f, 1.0f,  1.0f, 1.0f);
 				}
 				else {
-					rect.left = f3rdX - SCREEN_SCALE_X(32.0f * 0.4f);
-					rect.top = f3rdY - SCREEN_SCALE_Y(32.0f  * 0.4f);
-					rect.right = f3rdX + SCREEN_SCALE_X(32.0f * 0.4f);
-					rect.bottom = f3rdY + SCREEN_SCALE_Y(32.0f  * 0.4f);
+					rect.left = f3rdX - SCREEN_SCALE_X(size * 0.4f);
+					rect.top = f3rdY - SCREEN_SCALE_Y(size  * 0.4f);
+					rect.right = f3rdX + SCREEN_SCALE_X(size * 0.4f);
+					rect.bottom = f3rdY + SCREEN_SCALE_Y(size  * 0.4f);
 
 					Sprites[HUD_SITEM16].Draw(CRect(rect), CRGBA(255, 255, 255, 255),
 						0.0f, 0.0f,  1.0f, 0.0f,  0.0f, 1.0f,  1.0f, 1.0f);
@@ -297,18 +315,18 @@ void CHud::Draw()
 				if (Mode == CCam::MODE_M16_1STPERSON ||
 				    Mode == CCam::MODE_M16_1STPERSON_RUNABOUT ||
 				    Mode == CCam::MODE_HELICANNON_1STPERSON) {
-					rect.left = (SCREEN_WIDTH / 2) - SCREEN_SCALE_X(32.0f);
-					rect.top = (SCREEN_HEIGHT / 2) - SCREEN_SCALE_Y(32.0f);
-					rect.right = (SCREEN_WIDTH / 2) + SCREEN_SCALE_X(32.0f);
-					rect.bottom = (SCREEN_HEIGHT / 2) + SCREEN_SCALE_Y(32.0f);
+					rect.left = (SCREEN_WIDTH / 2) - SCREEN_SCALE_X(size);
+					rect.top = (SCREEN_HEIGHT / 2) - SCREEN_SCALE_Y(size);
+					rect.right = (SCREEN_WIDTH / 2) + SCREEN_SCALE_X(size);
+					rect.bottom = (SCREEN_HEIGHT / 2) + SCREEN_SCALE_Y(size);
 					Sprites[HUD_SITEM16].Draw(CRect(rect), CRGBA(255, 255, 255, 255),
 						0.0f, 0.0f,  1.0f, 0.0f,  0.0f, 1.0f,  1.0f, 1.0f);
 				}
 				else if (Mode == CCam::MODE_1STPERSON_RUNABOUT) {
-					rect.left = (SCREEN_WIDTH / 2) - SCREEN_SCALE_X(32.0f * 0.7f);
-					rect.top = (SCREEN_HEIGHT / 2) - SCREEN_SCALE_Y(32.0f * 0.7f);
-					rect.right = (SCREEN_WIDTH / 2) + SCREEN_SCALE_X(32.0f * 0.7f);
-					rect.bottom = (SCREEN_HEIGHT / 2) + SCREEN_SCALE_Y(32.0f * 0.7f);
+					rect.left = (SCREEN_WIDTH / 2) - SCREEN_SCALE_X(size * 0.7f);
+					rect.top = (SCREEN_HEIGHT / 2) - SCREEN_SCALE_Y(size * 0.7f);
+					rect.right = (SCREEN_WIDTH / 2) + SCREEN_SCALE_X(size * 0.7f);
+					rect.bottom = (SCREEN_HEIGHT / 2) + SCREEN_SCALE_Y(size * 0.7f);
 
 					Sprites[HUD_SITEM16].Draw(CRect(rect), CRGBA(255, 255, 255, 255),
 						0.0f, 0.0f,  1.0f, 0.0f,  0.0f, 1.0f,  1.0f, 1.0f);
@@ -400,6 +418,11 @@ void CHud::Draw()
 		else {
 			SpriteBrightness = 0;
 		}
+
+#ifdef MODERN_AIMING
+		CAiming::DrawHitmarker(DrawCrossHairPC && (TheCamera.Cams[TheCamera.ActiveCam].Using3rdPersonMouseCam() || driveBy) ? CAiming::CROSSHAIR_THIRD_PERSON :
+			DrawCrossHair || DrawCrossHairPC ? CAiming::CROSSHAIR_CENTRE : CAiming::CROSSHAIR_NONE);
+#endif
 
 		if (CrossHairHidesHud)
 			return;
@@ -1873,6 +1896,35 @@ void CHud::SetBigMessage(wchar *message, uint16 style)
 	m_BigMessage[style][i] = 0;
 }
 
+#ifdef GTAIV_PAD_SETUP
+// Texts about centering the camera use the action for answering the phone, that's the same button in the other setups
+static void
+FixCenterCameraAction(wchar *text, wchar *message)
+{
+	if (!CPad::GetPad(0)->IsUsingGTAIVSetup() ||
+		message != TheText.Get("HELP50") && message != TheText.Get("HELP51") && message != TheText.Get("HELP52"))
+		return;
+
+	static wchar phone[32], center[40], rest[HELP_MSG_LENGTH];
+	AsciiToUnicode("~PED_ANSWER_PHONE~", phone);
+	AsciiToUnicode("~PED_CENTER_CAMERA_BEHIND_PLAYER~", center);
+	int32 phoneLength = CMessages::GetWideStringLength(phone);
+	int32 centerLength = CMessages::GetWideStringLength(center);
+	int32 length = CMessages::GetWideStringLength(text);
+	if (length + centerLength - phoneLength >= HELP_MSG_LENGTH)
+		return;
+
+	for (int32 i = 0; i + phoneLength <= length; i++) {
+		if (CMessages::WideStringCompare(&text[i], phone, phoneLength)) {
+			CMessages::WideStringCopy(rest, &text[i + phoneLength], HELP_MSG_LENGTH);
+			CMessages::WideStringCopy(&text[i], center, HELP_MSG_LENGTH - i);
+			CMessages::WideStringCopy(&text[i + centerLength], rest, HELP_MSG_LENGTH - i - centerLength);
+			return;
+		}
+	}
+}
+#endif
+
 void CHud::SetHelpMessage(wchar *message, bool quick, bool displayForever)
 {
 	if (!CReplay::IsPlayingBack()) {
@@ -1887,6 +1939,10 @@ void CHud::SetHelpMessage(wchar *message, bool quick, bool displayForever)
 		}
 
 		CMessages::WideStringCopy(m_HelpMessage, message, HELP_MSG_LENGTH);
+#ifdef GTAIV_PAD_SETUP
+		if (message)
+			FixCenterCameraAction(m_HelpMessage, message);
+#endif
 		CMessages::InsertPlayerControlKeysInString(m_HelpMessage);
 		if (m_HelpMessageState == 0 || !CMessages::WideStringCompare(m_HelpMessage, m_HelpMessageToPrint, HELP_MSG_LENGTH)) {
 			for (int i = 0; i < HELP_MSG_LENGTH; i++) {

@@ -191,6 +191,7 @@ public:
 #endif
 
 	bool8 IsMP3RadioChannelAvailable(void);
+	void SkipMP3Track(bool8 bForward);
 	
 	void ReleaseDigitalHandle  (void);
 	void ReacquireDigitalHandle(void);
@@ -264,6 +265,15 @@ public:
 	void  SetStreamedFileLoopFlag                             (bool8 nLoopFlag, uint8 nStream = 0);
 #ifndef AUDIO_MSS
 	void  Service(void);
+#endif
+#ifdef AUDIO_DEVICE_RECOVERY
+	void  UpdateDevice(void);	// before anything looks if a sound is still playing
+	void  RestartDevice(void);
+	bool8 IsDeviceRestarting(void);
+	bool8 IsDeviceMissing(void);
+#ifdef AUDIO_OUTPUT_MODES
+	void  UpdateReverbType(void);
+#endif
 #endif
 	bool8 InitialiseSampleBanks(void);
 

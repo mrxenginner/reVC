@@ -13,6 +13,13 @@ newoption {
 }
 
 newoption {
+	trigger     = "sdl3dir",
+	value       = "PATH",
+	description = "Directory of SDL3 (SDL3-devel-*-VC.zip), used for controllers on Windows",
+	default     = "vendor/SDL3-3.4.2",
+}
+
+newoption {
 	trigger     = "with-asan",
 	description = "Build with address sanitizer"
 }
@@ -211,6 +218,8 @@ workspace "reVC"
 			"win-x86-librw_d3d9-oal",
 			"win-x86-librw_gl3_glfw-oal",
 			"win-amd64-librw_d3d9-oal",
+			"win-amd64-librw_d3d11-oal",
+			"win-amd64-librw_d3d12-oal",
 			"win-amd64-librw_gl3_glfw-oal",
 		}
 
@@ -290,6 +299,21 @@ workspace "reVC"
 		defines { "RW_D3D9" }
 		if(not _OPTIONS["with-librw"]) then
 			libdirs { path.join(Librw, "lib/win-%{getarch(cfg.architecture)}-d3d9/%{cfg.buildcfg}") }
+		end
+
+	-- implements the parts of D3D9 that are used with D3D11, so both are defined.
+	-- D3D12 is the same with another layer below it
+	filter { "platforms:*librw_d3d11*" }
+		defines { "RW_D3D9", "RW_D3D11" }
+		if(not _OPTIONS["with-librw"]) then
+			libdirs { path.join(Librw, "lib/win-%{getarch(cfg.architecture)}-d3d11/%{cfg.buildcfg}") }
+		end
+
+	filter { "platforms:*librw_d3d12*" }
+		defines { "RW_D3D9", "RW_D3D11", "RW_D3D12" }
+		includedirs { "vendor/fidelityfx/api/include", "vendor/fidelityfx/upscalers/include" }
+		if(not _OPTIONS["with-librw"]) then
+			libdirs { path.join(Librw, "lib/win-%{getarch(cfg.architecture)}-d3d12/%{cfg.buildcfg}") }
 		end
 
 	filter "platforms:*librw_gl3_glfw*"
@@ -543,6 +567,7 @@ project "reVC"
 		includedirs { "src/skel/win" }
 		buildoptions { "/Zc:sizedDealloc-" }
 		linkoptions "/SAFESEH:NO"
+		manifest "Off" -- win.rc has it
 		characterset ("MBCS")
 		targetextension ".exe"
 		if(_OPTIONS["no-full-paths"]) then
@@ -638,9 +663,36 @@ project "reVC"
 		defines { "USE_D3D9" }
 		links { "d3d9" }
 
+	-- other name so it can be in the same directory as the D3D9 version
+	filter "platforms:*d3d11*"
+		targetname "reVC_dx11"
+		defines { "USE_D3D9" }
+		links { "d3d11", "dxgi" }
+
+	filter "platforms:*d3d12*"
+		targetname "reVC_dx12"
+		defines { "USE_D3D9" }
+		links { "dxgi" }
+
 	filter "platforms:*x86*d3d*"
 		includedirs { "sdk/dx8sdk/include" }
 		libdirs { "sdk/dx8sdk/lib" }
+
+	-- Controllers, see SDL3_GAMEPAD in config.h
+	filter "platforms:win*"
+		includedirs { path.join(_OPTIONS["sdl3dir"], "include") }
+		links { "SDL3" }
+
+	for platform, dir in pairs({ x86 = "lib/x86", amd64 = "lib/x64" }) do
+		local libdir = path.join(_OPTIONS["sdl3dir"], dir)
+		local dll = path.getabsolute(path.join(libdir, "SDL3.dll"))
+		filter("platforms:win-" .. platform .. "*")
+			libdirs { libdir }
+			postbuildcommands { '{COPYFILE} "' .. dll .. '" "%{cfg.buildtarget.directory}"' }
+			if(os.getenv("GTA_VC_RE_DIR")) then
+				postbuildcommands { '{COPYFILE} "' .. dll .. '" "' .. os.getenv("GTA_VC_RE_DIR") .. '/"' }
+			end
+	end
 
 	filter "platforms:win-x86*gl3_glfw*"
 		libdirs { path.join(_OPTIONS["glfwdir32"], "lib-" .. string.gsub(_ACTION or '', "vs", "vc")) }

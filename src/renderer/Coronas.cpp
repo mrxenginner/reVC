@@ -17,6 +17,7 @@
 #include "Shadows.h"
 #include "Clock.h"
 #include "Bridge.h"
+#include "extrasettings.h"
 
 struct FlareDef
 {
@@ -364,7 +365,11 @@ CCoronas::Render(void)
 				}
 
 				// render flares
+#ifdef EXTRA_SETTINGS
+				if(aCoronas[i].flareType != FLARE_NONE && CExtraSettings::ms_bLensFlare){
+#else
 				if(aCoronas[i].flareType != FLARE_NONE){
+#endif
 					FlareDef *flare;
 
 					switch(aCoronas[i].flareType){

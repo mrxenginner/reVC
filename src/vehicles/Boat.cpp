@@ -12,6 +12,7 @@
 #include "VisibilityPlugins.h"
 #include "DMAudio.h"
 #include "Camera.h"
+#include "sacontrols.h"
 #include "Darkel.h"
 #include "Explosion.h"
 #include "Particle.h"
@@ -965,15 +966,15 @@ CBoat::PreRender(void)
 #ifdef FIX_BUGS
 			static float steeringUpDown = 0.0f;
 #ifdef FREE_CAM
-			if(!CCamera::bFreeCam || (CCamera::bFreeCam && !CPad::IsAffectedByController))
+			if(!CCamera::IsFreeCam() || (CCamera::IsFreeCam() && !CPad::IsAffectedByController))
 #endif
-			steeringUpDown += ((Abs(CPad::GetPad(0)->GetCarGunUpDown()) > 1.0f ? (-CPad::GetPad(0)->GetCarGunUpDown()/128.0f) : (-CPad::GetPad(0)->GetSteeringUpDown()/128.0f)) - steeringUpDown) * Min(1.f, CTimer::GetTimeStep()/5.f);
+			steeringUpDown += ((Abs(CPad::GetPad(0)->GetCarGunUpDown()) > 1.0f ? (-CPad::GetPad(0)->GetCarGunUpDown()/128.0f) : (-CPad::GetPad(0)->GetPitchUpDown()/128.0f)) - steeringUpDown) * Min(1.f, CTimer::GetTimeStep()/5.f);
 #ifdef FREE_CAM
 			else
-				steeringUpDown = -CPad::GetPad(0)->GetSteeringUpDown()/128.0f;
+				steeringUpDown = -CPad::GetPad(0)->GetPitchUpDown()/128.0f;
 #endif
 #else
-			float steeringUpDown = -CPad::GetPad(0)->GetSteeringUpDown()/128.0f;
+			float steeringUpDown = -CPad::GetPad(0)->GetPitchUpDown()/128.0f;
 #endif
 			if(m_aBoatNodes[BOAT_REARFLAP_LEFT]){
 				matrix.Attach(RwFrameGetMatrix(m_aBoatNodes[BOAT_REARFLAP_LEFT]));
@@ -1425,6 +1426,11 @@ CBoat::DoDriveByShootings(void)
 
 	bool lookingLeft = false;
 	bool lookingRight = false;
+#ifdef SA_CONTROLS
+	if(CSAControls::ProcessDriveBy(this, lookingLeft, lookingRight)){
+		// where the camera looks
+	}else
+#endif
 	if(TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN ||
 	   TheCamera.m_bObbeCinematicCarCamOn){
 		if(CPad::GetPad(0)->GetLookLeft())

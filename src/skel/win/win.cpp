@@ -1,7 +1,11 @@
 #if defined RW_D3D9 || defined RWLIBS || defined __MWERKS__
 
 #define _WIN32_WINDOWS 0x0500
+#ifdef __MWERKS__
 #define WINVER 0x0500
+#else
+#define WINVER 0x0501 // for Raw Input
+#endif
 
 #include <winerror.h>
 #include <windows.h>
@@ -65,9 +69,18 @@ static RwBool startupDeactivate;
 
 static RwBool useDefault;
 
+#ifdef RAW_MOUSE_INPUT
+static void _InputProcessRawMouse(HRAWINPUT input);
+static void _InputClearRawMouse(void);
+#endif
+
 /* Class name for the MS Window's window class. */
 
+#ifdef WINDOWS_INTEGRATION
+static const RwChar *AppClassName = RWSTRING("reVC");
+#else
 static const RwChar *AppClassName = RWSTRING("Grand theft auto 3");
+#endif
 
 static psGlobalType PsGlobal;
 
@@ -89,10 +102,14 @@ static psGlobalType PsGlobal;
 #include "DMAudio.h"
 #include "ControllerConfig.h"
 #include "Frontend.h"
+#include "displayoptions.h"
+#include "hdr.h"
 #include "Game.h"
 #include "PCSave.h"
 #include "AnimViewer.h"
 #include "MemoryMgr.h"
+#include "sdlgamepad.h"
+#include "winplatform.h"
 
 #ifdef PS2_MENU
 #include "MemoryCard.h"
@@ -234,6 +251,12 @@ psCameraBeginUpdate(RwCamera *camera)
 void
 psCameraShowRaster(RwCamera *camera)
 {
+#ifdef HDR_OUTPUT
+	CHDR::SetHUDBrightness();
+#endif
+#ifdef DISPLAY_OPTIONS
+	RwCameraShowRaster(camera, PSGLOBAL(window), CDisplayOptions::GetFlipFlags());
+#else
 #ifdef LEGACY_MENU_OPTIONS
 	if (FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive)
 #else
@@ -242,6 +265,7 @@ psCameraShowRaster(RwCamera *camera)
 		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPWAITVSYNC);
 	else
 		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPDONTWAIT);
+#endif
 
 	return;
 }
@@ -303,6 +327,10 @@ psMouseSetPos(RwV2d *pos)
 
 	ClientToScreen(PSGLOBAL(window), &point);
 
+#ifdef WINDOWS_INTEGRATION
+	// Don't hold the cursor while another window is used
+	if ( GetForegroundWindow() == PSGLOBAL(window) )
+#endif
 	SetCursorPos(point.x, point.y);
 	
 	PSGLOBAL(lastMousePos.x) = (RwInt32)pos->x;
@@ -869,16 +897,79 @@ RwChar **_psGetVideoModeList()
 	return _VMList;
 }
 
+#ifdef DISPLAY_OPTIONS
+// During a game everything that's loaded has to survive, so engine can't be restarted like in _psSetVideoMode
+static RwBool
+ChangeVideoModeInGame(RwInt32 subSystem, RwInt32 videoMode)
+{
+	if (PSGLOBAL(fullScreen))
+	{
+		// Window belongs to D3D until then
+		if (!RwEngineSetSubSystem(rw::Engine::getExclusiveSubSystem()) || !RwEngineSetVideoMode(0) || !rw::Engine::resetDisplay())
+			return FALSE;
+		PSGLOBAL(fullScreen) = FALSE;
+	}
+
+	GcurSel = subSystem;
+	GcurSelVM = videoMode;
+
+	useDefault = TRUE;
+	RwBool changed = psSelectDevice() && rw::Engine::resetDisplay();
+	useDefault = FALSE;
+
+	if (!changed)
+		return FALSE;
+
+#ifdef MULTISAMPLING
+	UpdateMultiSamplingLevel();
+#endif
+
+	if (PSGLOBAL(fullScreen))
+	{
+		// D3D should have done it already
+		int32 x, y, width, height;
+		if (CDisplayOptions::GetMonitorRect(GcurSel, x, y, width, height))
+			SetWindowPos(PSGLOBAL(window), HWND_TOPMOST, x, y, width, height, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+	}
+
+	RwRect r;
+
+	r.x = 0;
+	r.y = 0;
+	r.w = RsGlobal.maximumWidth;
+	r.h = RsGlobal.maximumHeight;
+
+	RsEventHandler(rsCAMERASIZE, &r);
+
+	return TRUE;
+}
+#endif
+
 /*
  *****************************************************************************
  */
 void _psSelectScreenVM(RwInt32 videoMode)
 {
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::ms_bChangeFailed = false;
+	if (!FrontEndMenuManager.m_bGameNotLoaded)
+	{
+		_psFreeVideoModeList(); // other monitors have other modes
+		CDisplayOptions::ms_bChangeFailed = !ChangeVideoModeInGame(FrontEndMenuManager.m_nPrefsSubsystem, videoMode);
+		return;
+	}
+#endif
+
 	RwTexDictionarySetCurrent( nil );
 	
 	FrontEndMenuManager.UnloadTextures();
 	
+#ifdef DISPLAY_OPTIONS
+	_psFreeVideoModeList(); // other monitors have other modes
+	if (!_psSetVideoMode(FrontEndMenuManager.m_nPrefsSubsystem, videoMode))
+#else
 	if ( !_psSetVideoMode(RwEngineGetCurrentSubSystem(), videoMode) )
+#endif
 	{
 		RsGlobal.quit = TRUE;
 		
@@ -964,16 +1055,31 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 	POINTS points;
 	static BOOL noMemory = FALSE;
 
+#ifdef WINDOWS_INTEGRATION
+	LRESULT result;
+	if ( CWinPlatform::HandleMessage(window, message, wParam, lParam, result) )
+		return result;
+#endif
 	
 	switch( message )
 	{
 		case WM_SETCURSOR:
 		{
+#ifdef WINDOWS_INTEGRATION
+			// Title bar and borders need one. They aren't visible in full screen
+			if ( LOWORD(lParam) != HTCLIENT )
+				break;
+
+			SetCursor(nil);
+
+			return TRUE;
+#else
 			ShowCursor(FALSE);
 			
 			SetCursor(nil);
 			
 			break; // is this correct ?
+#endif
 		}
 		
 		case WM_SIZE:
@@ -1044,6 +1150,15 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 
 			return 0L;
 		}
+
+#ifdef RAW_MOUSE_INPUT
+		case WM_INPUT:
+		{
+			_InputProcessRawMouse((HRAWINPUT)lParam);
+
+			break; // Windows has to clean up after this one
+		}
+#endif
 
 		case WM_LBUTTONDOWN:
 		{
@@ -1171,6 +1286,10 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 
 		case WM_ACTIVATEAPP:
 		{
+#ifdef RAW_MOUSE_INPUT
+			// Nobody tells us about buttons that are released while another window is active
+			_InputClearRawMouse();
+#endif
 			switch ( gGameState )
 			{
 				case GS_LOGO_MPEG:
@@ -1309,6 +1428,16 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 		case WM_SETFOCUS:
 #endif
 		{
+#ifdef WINDOWS_INTEGRATION
+			// Keys and buttons are released somewhere else, and nobody will tell us
+			if ( GetCapture() == window )
+				ReleaseCapture();
+#ifdef RAW_MOUSE_INPUT
+			_InputClearRawMouse();
+#endif
+			CPad::GetPad(0)->Clear(false);
+			CPad::GetPad(1)->Clear(false);
+#endif
 			CGame::InitAfterFocusLoss();
 			break;
 		}
@@ -1356,6 +1485,11 @@ InitApplication(HANDLE instance)
 RwBool IsForegroundApp()
 {
 	return !!ForegroundApp;
+}
+
+RwBool _psIsMinimized()
+{
+	return !!IsIconic(PSGLOBAL(window));
 }
 
 UINT GetBestRefreshRate(UINT width, UINT height, UINT depth)
@@ -1450,6 +1584,10 @@ psSelectDevice()
 #endif
 	}
 	
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::CheckMonitorAndMode(GcurSel, GcurSelVM);
+#endif
+
 	/* Set the driver to use the correct sub system */
 	if (!RwEngineSetSubSystem(GcurSel))
 	{
@@ -1458,6 +1596,9 @@ psSelectDevice()
 
 #ifdef IMPROVED_VIDEOMODE
 	FrontEndMenuManager.m_nPrefsSubsystem = GcurSel;
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::DeviceSelected(GcurSel);
+#endif
 #endif
 
 #ifndef IMPROVED_VIDEOMODE
@@ -1505,7 +1646,8 @@ psSelectDevice()
 		}
 	}
 #else
-	if ( !useDefault )
+	// Mode isn't known if monitor has changed
+	if (!useDefault || GcurSelVM < 0 || GcurSelVM >= RwEngineGetNumVideoModes())
 	{
 		if(FrontEndMenuManager.m_nPrefsWidth == 0 ||
 			FrontEndMenuManager.m_nPrefsHeight == 0 ||
@@ -1515,10 +1657,14 @@ psSelectDevice()
 			FrontEndMenuManager.m_nPrefsHeight = GetSystemMetrics(SM_CYSCREEN);
 			FrontEndMenuManager.m_nPrefsDepth = 32;
 			FrontEndMenuManager.m_nPrefsWindowed = 0;
+#ifdef DISPLAY_OPTIONS
+			CDisplayOptions::SetScreenMode(CDisplayOptions::SCREEN_FULLSCREEN);
+#endif
 		}
 
 		// Find the videomode that best fits what we got from the settings file
 		RwInt32 bestFsMode = -1;
+		RwInt32 firstFsMode = -1;
 		RwInt32 bestWidth = -1;
 		RwInt32 bestHeight = -1;
 		RwInt32 bestDepth = -1;
@@ -1528,6 +1674,8 @@ psSelectDevice()
 			if (!(vm.flags & rwVIDEOMODEEXCLUSIVE)) {
 				bestWndMode = GcurSelVM;
 			} else {
+				if (firstFsMode < 0)
+					firstFsMode = GcurSelVM;
 				// try the largest one that isn't larger than what we wanted
 				if (vm.width >= bestWidth && vm.width <= FrontEndMenuManager.m_nPrefsWidth &&
 					vm.height >= bestHeight && vm.height <= FrontEndMenuManager.m_nPrefsHeight &&
@@ -1539,6 +1687,10 @@ psSelectDevice()
 				}
 			}
 		}
+
+		// This monitor doesn't have anything that small
+		if(bestFsMode < 0)
+			bestFsMode = firstFsMode;
 
 		if(bestFsMode < 0){
 			MessageBox(nil, "Cannot find desired video mode", "GTA: Vice City", MB_OK);
@@ -1570,6 +1722,13 @@ psSelectDevice()
 		FrontEndMenuManager.m_nCurrOption = 0;
 #endif
 	
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::SetEngineRefreshRate();
+#endif
+#ifdef HDR_OUTPUT
+	CHDR::SetEngineHDR();
+#endif
+
 	/* Set up the video mode and set the apps window
 	* dimensions to match */
 	if (!RwEngineSetVideoMode(GcurSelVM))
@@ -1617,16 +1776,44 @@ psSelectDevice()
 		rect.left = rect.top = 0;
 		rect.right = FrontEndMenuManager.m_nPrefsWidth;
 		rect.bottom = FrontEndMenuManager.m_nPrefsHeight;
+#if !defined WINDOWS_INTEGRATION || !defined DISPLAY_OPTIONS
 		AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
+#endif
 
 		// center it
+#ifdef DISPLAY_OPTIONS
+		int32 monitorX = 0;
+		int32 monitorY = 0;
+		int32 monitorWidth = GetSystemMetrics(SM_CXSCREEN);
+		int32 monitorHeight = GetSystemMetrics(SM_CYSCREEN);
+		CDisplayOptions::GetMonitorRect(GcurSel, monitorX, monitorY, monitorWidth, monitorHeight);
+#ifdef WINDOWS_INTEGRATION
+		RECT monitorRect = { monitorX, monitorY, monitorX + monitorWidth, monitorY + monitorHeight };
+		CWinPlatform::AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, &monitorRect);
+		CWinPlatform::SetMovingWindow(true);
+#endif
+		int spaceX = monitorX*2 + monitorWidth - (rect.right-rect.left);
+		int spaceY = monitorY*2 + monitorHeight - (rect.bottom-rect.top);
+
+		if (CDisplayOptions::IsBorderless()) {
+			SetWindowLong(PSGLOBAL(window), GWL_STYLE, WS_VISIBLE | WS_POPUP);
+			SetWindowPos(PSGLOBAL(window), HWND_NOTOPMOST, monitorX, monitorY, monitorWidth, monitorHeight, SWP_FRAMECHANGED);
+		} else {
+#else
 		int spaceX = GetSystemMetrics(SM_CXSCREEN) - (rect.right-rect.left);
 		int spaceY = GetSystemMetrics(SM_CYSCREEN) - (rect.bottom-rect.top);
+#endif
 
 		SetWindowLong(PSGLOBAL(window), GWL_STYLE, WS_VISIBLE | WS_OVERLAPPEDWINDOW);
 		SetWindowPos(PSGLOBAL(window), HWND_NOTOPMOST, spaceX/2, spaceY/2,
 			(rect.right - rect.left),
 			(rect.bottom - rect.top), 0);
+#ifdef DISPLAY_OPTIONS
+		}
+#ifdef WINDOWS_INTEGRATION
+		CWinPlatform::SetMovingWindow(false);
+#endif
+#endif
 
 		// Have to get actual size because the window perhaps didn't fit
 		GetClientRect(PSGLOBAL(window), &rect);
@@ -2019,6 +2206,14 @@ WinMain(HINSTANCE instance,
 	RwChar **argv;
 	SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, nil, SPIF_SENDCHANGE);
 
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::Initialise();
+#elif defined RW_D3D11
+	// Otherwise Windows scales the picture if the desktop isn't at 100%,
+	// and our buffers could never be shown directly
+	SetProcessDPIAware();
+#endif
+
 #ifndef MASTER
 	if (strstr(cmdLine, "-console"))
 	{
@@ -2081,15 +2276,28 @@ WinMain(HINSTANCE instance,
 	}
 
 	PSGLOBAL(instance) = instance;
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::AttachWindow(PSGLOBAL(window));
+#endif
 	
 	ControlsManager.MakeControllerActionsBlank();
 	ControlsManager.InitDefaultControlConfiguration();
 	
+#ifdef RAW_MOUSE_INPUT
+	_InputInitialiseMouse(false);
+#ifdef SDL3_GAMEPAD
+	CSdlGamepad::Initialise();
+#else
+	if ( _InputInitialise() == S_OK )
+		_InputInitialiseJoys();
+#endif
+#else
 	if ( _InputInitialise() == S_OK )
 	{
 		_InputInitialiseMouse(false);
 		_InputInitialiseJoys();
 	}
+#endif
 	
 	ControlsManager.InitDefaultControlConfigMouse(MousePointerStateHelper.GetMouseSetUp());
 
@@ -2135,9 +2343,11 @@ WinMain(HINSTANCE instance,
 		RsEventHandler(rsCAMERASIZE, &r);
 	}
 	
+#ifndef WINDOWS_INTEGRATION // these change the settings of the user, and stay if the game crashes. see UpdateKeepAwake
 	SystemParametersInfo(SPI_SETSCREENSAVEACTIVE, FALSE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, FALSE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, FALSE, nil, SPIF_SENDCHANGE);
+#endif
 	
 
 	STICKYKEYS SavedStickyKeys;
@@ -2251,6 +2461,9 @@ WinMain(HINSTANCE instance,
 		while( !RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart )
 #endif
 		{
+#ifdef WINDOWS_INTEGRATION
+			CWinPlatform::UpdateKeepAwake(gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_bMenuActive && GetForegroundWindow() == PSGLOBAL(window));
+#endif
 			if( PeekMessage(&message, nil, 0U, 0U, PM_REMOVE|PM_NOYIELD) )
 			{
 				if( message.message == WM_QUIT )
@@ -2614,6 +2827,9 @@ WinMain(HINSTANCE instance,
 	/*
 	 * Kill the window...
 	 */
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::DetachWindow();
+#endif
 	DestroyWindow(PSGLOBAL(window));
 
 	/*
@@ -2629,9 +2845,11 @@ WinMain(HINSTANCE instance,
 	ShowCursor(TRUE);
 	
 	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &SavedStickyKeys, SPIF_SENDCHANGE);
+#ifndef WINDOWS_INTEGRATION
 	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, TRUE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, TRUE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETSCREENSAVEACTIVE, TRUE, nil, SPIF_SENDCHANGE);
+#endif
 
 	SetErrorMode(0);
 
@@ -2658,6 +2876,87 @@ HRESULT _InputInitialise()
 	return S_OK;
 }
 
+#ifdef RAW_MOUSE_INPUT
+// Mouse comes from WM_INPUT. This is what has arrived since the game last asked for it.
+static bool rawMouseRegistered = false;
+static LONG rawMouseX, rawMouseY, rawMouseWheel;
+static bool rawMouseButtons[5];
+
+// For devices that send positions, i.e. remote desktop, virtual machines and tablets
+static bool rawMouseHasLastPos = false;
+static LONG rawMouseLastX, rawMouseLastY;
+
+HRESULT _InputInitialiseMouse(bool exclusive)
+{
+	RAWINPUTDEVICE device;
+	device.usUsagePage = 1; // generic desktop controls
+	device.usUsage = 2; // mouse
+	device.dwFlags = 0; // menu still needs the usual mouse messages
+	device.hwndTarget = PSGLOBAL(window);
+
+	if ( !RegisterRawInputDevices(&device, 1, sizeof(device)) )
+		return HRESULT_FROM_WIN32(GetLastError());
+
+	_InputClearRawMouse();
+	rawMouseRegistered = true;
+
+	return S_OK;
+}
+
+void _InputClearRawMouse(void)
+{
+	rawMouseX = rawMouseY = rawMouseWheel = 0;
+	rawMouseHasLastPos = false;
+	ZeroMemory(rawMouseButtons, sizeof(rawMouseButtons));
+}
+
+void _InputProcessRawMouse(HRAWINPUT input)
+{
+	static const USHORT downFlags[] = { RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_5_DOWN };
+	static const USHORT upFlags[] = { RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_UP, RI_MOUSE_MIDDLE_BUTTON_UP, RI_MOUSE_BUTTON_4_UP, RI_MOUSE_BUTTON_5_UP };
+
+	RAWINPUT raw;
+	UINT size = sizeof(raw);
+
+	if ( GetRawInputData(input, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == (UINT)-1 || raw.header.dwType != RIM_TYPEMOUSE )
+		return;
+
+	const RAWMOUSE &mouse = raw.data.mouse;
+
+	if ( mouse.usFlags & MOUSE_MOVE_ABSOLUTE )
+	{
+		// 0-65535 over the whole screen
+		bool wholeDesktop = (mouse.usFlags & MOUSE_VIRTUAL_DESKTOP) != 0;
+		LONG x = MulDiv(mouse.lLastX, GetSystemMetrics(wholeDesktop ? SM_CXVIRTUALSCREEN : SM_CXSCREEN), 65535);
+		LONG y = MulDiv(mouse.lLastY, GetSystemMetrics(wholeDesktop ? SM_CYVIRTUALSCREEN : SM_CYSCREEN), 65535);
+
+		if ( rawMouseHasLastPos )
+		{
+			rawMouseX += x - rawMouseLastX;
+			rawMouseY += y - rawMouseLastY;
+		}
+		rawMouseLastX = x;
+		rawMouseLastY = y;
+		rawMouseHasLastPos = true;
+	}
+	else
+	{
+		rawMouseX += mouse.lLastX;
+		rawMouseY += mouse.lLastY;
+	}
+
+	for ( int32 i = 0; i < ARRAY_SIZE(rawMouseButtons); i++ )
+	{
+		if ( mouse.usButtonFlags & downFlags[i] )
+			rawMouseButtons[i] = true;
+		if ( mouse.usButtonFlags & upFlags[i] )
+			rawMouseButtons[i] = false;
+	}
+
+	if ( mouse.usButtonFlags & RI_MOUSE_WHEEL )
+		rawMouseWheel += (SHORT)mouse.usButtonData;
+}
+#else
 HRESULT _InputInitialiseMouse(bool exclusive)
 {
 	HRESULT hr;
@@ -2684,6 +2983,7 @@ HRESULT _InputInitialiseMouse(bool exclusive)
 	
 	return S_OK;
 }
+#endif
 
 RwV2d leftStickPos;
 RwV2d rightStickPos;
@@ -2787,17 +3087,21 @@ HRESULT CapturePad(RwInt32 padID)
 		
 		CPad *pad = CPad::GetPad(bs.padID);
 
-		if ( Abs(leftStickPos.x)  > 0.3f )
+#ifdef PAD_SETTINGS
+		pad->ApplySticks(leftStickPos.x, leftStickPos.y, rightStickPos.x, rightStickPos.y);
+#else
+		if ( Abs(leftStickPos.x)  > ControlsManager.m_lStickDeadzone )
 			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f);
 		
-		if ( Abs(leftStickPos.y)  > 0.3f )
+		if ( Abs(leftStickPos.y)  > ControlsManager.m_lStickDeadzone )
 			pad->PCTempJoyState.LeftStickY	= (int32)(leftStickPos.y  * 128.0f);
 		
-		if ( Abs(rightStickPos.x) > 0.3f )
+		if ( Abs(rightStickPos.x) > ControlsManager.m_rStickDeadzone )
 			pad->PCTempJoyState.RightStickX = (int32)(rightStickPos.x * 128.0f);
 
-		if ( Abs(rightStickPos.y) > 0.3f )
+		if ( Abs(rightStickPos.y) > ControlsManager.m_rStickDeadzone )
 			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f);
+#endif
 	}
 	
 	return S_OK;
@@ -2926,6 +3230,33 @@ HRESULT _InputAddJoys()
 	return S_OK;
 }
 
+#ifdef RAW_MOUSE_INPUT
+// Same format as DirectInput has, so the rest of the game doesn't have to know where it's from
+HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
+{
+	ZeroMemory( state, sizeof(DIMOUSESTATE2) );
+
+	if ( !rawMouseRegistered )
+	{
+		HRESULT hr = _InputInitialiseMouse(false);
+		if ( FAILED(hr) )
+			return hr;
+	}
+
+	state->lX = rawMouseX;
+	state->lY = rawMouseY;
+	rawMouseX = rawMouseY = 0;
+
+	// Some mice send small parts of a step
+	state->lZ = rawMouseWheel / WHEEL_DELTA * WHEEL_DELTA;
+	rawMouseWheel -= state->lZ;
+
+	for ( int32 i = 0; i < ARRAY_SIZE(rawMouseButtons); i++ )
+		state->rgbButtons[i] = rawMouseButtons[i] ? 0x80 : 0;
+
+	return S_OK;
+}
+#else
 HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
 {
 	HRESULT		  hr;
@@ -2958,26 +3289,43 @@ HRESULT _InputGetMouseState(DIMOUSESTATE2 *state)
 	
 	return S_OK;
 }
+#endif
 
 void _InputShutdown()
 {
+#ifdef SDL3_GAMEPAD
+	CSdlGamepad::Shutdown();
+#endif
 	SAFE_RELEASE(PSGLOBAL(dinterface));
 }
 
 void _InputShutdownMouse()
 {
+#ifdef RAW_MOUSE_INPUT
+	if ( !rawMouseRegistered )
+		return;
+
+	RAWINPUTDEVICE device;
+	device.usUsagePage = 1;
+	device.usUsage = 2;
+	device.dwFlags = RIDEV_REMOVE;
+	device.hwndTarget = nil;
+	RegisterRawInputDevices(&device, 1, sizeof(device));
+	rawMouseRegistered = false;
+#else
 	if (PSGLOBAL(mouse) == nil)
 		return;
 
 	PSGLOBAL(mouse)->Unacquire();
 	SAFE_RELEASE(PSGLOBAL(mouse));
+#endif
 }
 
 bool _InputMouseNeedsExclusive(void)
 {
 	// FIX: I don't know why R* needed that, but it causes infamous mouse bug on modern systems.
 	//		Probably DirectInput bug, since Acquire() and GetDeviceState() reports everything A-OK.
-#ifdef FIX_BUGS
+#if defined FIX_BUGS || defined RAW_MOUSE_INPUT
 	return false;
 #endif
 	RwVideoMode vm;

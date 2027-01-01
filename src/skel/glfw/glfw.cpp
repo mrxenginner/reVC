@@ -1,4 +1,4 @@
-#if defined RW_GL3 && !defined LIBRW_SDL2
+#if defined RW_GL3 && !defined LIBRW_SDL2 && !defined LIBRW_SDL3
 
 #ifdef _WIN32
 #include <shlobj.h>
@@ -43,7 +43,9 @@ long _dwOperatingSystemVersion;
 #include "Timer.h"
 #include "DMAudio.h"
 #include "ControllerConfig.h"
+#include "padsettings.h"
 #include "Frontend.h"
+#include "displayoptions.h"
 #include "Game.h"
 #include "PCSave.h"
 #include "MemoryCard.h"
@@ -51,6 +53,10 @@ long _dwOperatingSystemVersion;
 #include "AnimViewer.h"
 #include "Font.h"
 #include "MemoryMgr.h"
+#include "sdlgamepad.h"
+#ifdef WINDOWS_INTEGRATION
+#include "winplatform.h"
+#endif
 
 // This is defined on project-level, via premake5 or cmake
 #ifdef GET_KEYBOARD_INPUT_FROM_X11
@@ -200,6 +206,9 @@ psCameraBeginUpdate(RwCamera *camera)
 void
 psCameraShowRaster(RwCamera *camera)
 {
+#ifdef DISPLAY_OPTIONS
+	RwCameraShowRaster(camera, PSGLOBAL(window), CDisplayOptions::GetFlipFlags());
+#else
 #ifdef LEGACY_MENU_OPTIONS
 	if (FrontEndMenuManager.m_PrefsVsync || FrontEndMenuManager.m_bMenuActive)
 #else
@@ -208,6 +217,7 @@ psCameraShowRaster(RwCamera *camera)
 		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPWAITVSYNC);
 	else
 		RwCameraShowRaster(camera, PSGLOBAL(window), rwRASTERFLIPDONTWAIT);
+#endif
 
 	return;
 }
@@ -679,16 +689,63 @@ RwChar **_psGetVideoModeList()
 	return _VMList;
 }
 
+#ifdef DISPLAY_OPTIONS
+void psPostRWinit(void);
+
+// During a game everything that's loaded has to survive, so engine can't be restarted like in _psSetVideoMode
+static RwBool
+ChangeVideoModeInGame(RwInt32 subSystem, RwInt32 videoMode)
+{
+	GcurSel = subSystem;
+	GcurSelVM = videoMode;
+
+	useDefault = TRUE;
+	RwBool changed = psSelectDevice() && rw::Engine::resetDisplay();
+	useDefault = FALSE;
+
+	if (!changed)
+		return FALSE;
+
+	RwRect r;
+
+	r.x = 0;
+	r.y = 0;
+	r.w = RsGlobal.maximumWidth;
+	r.h = RsGlobal.maximumHeight;
+
+	RsEventHandler(rsCAMERASIZE, &r);
+
+	psPostRWinit();
+
+	return TRUE;
+}
+#endif
+
 /*
  *****************************************************************************
  */
 void _psSelectScreenVM(RwInt32 videoMode)
 {
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::ms_bChangeFailed = false;
+	if (!FrontEndMenuManager.m_bGameNotLoaded)
+	{
+		_psFreeVideoModeList(); // other monitors have other modes
+		CDisplayOptions::ms_bChangeFailed = !ChangeVideoModeInGame(FrontEndMenuManager.m_nPrefsSubsystem, videoMode);
+		return;
+	}
+#endif
+
 	RwTexDictionarySetCurrent( nil );
 	
 	FrontEndMenuManager.UnloadTextures();
 	
+#ifdef DISPLAY_OPTIONS
+	_psFreeVideoModeList(); // other monitors have other modes
+	if (!_psSetVideoMode(FrontEndMenuManager.m_nPrefsSubsystem, videoMode))
+#else
 	if (!_psSetVideoMode(RwEngineGetCurrentSubSystem(), videoMode))
+#endif
 	{
 		RsGlobal.quit = TRUE;
 
@@ -794,6 +851,10 @@ psSelectDevice()
 #endif
 	}
 	
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::CheckMonitorAndMode(GcurSel, GcurSelVM);
+#endif
+
 	/* Set the driver to use the correct sub system */
 	if (!RwEngineSetSubSystem(GcurSel))
 	{
@@ -802,6 +863,9 @@ psSelectDevice()
 
 #ifdef IMPROVED_VIDEOMODE
 	FrontEndMenuManager.m_nPrefsSubsystem = GcurSel;
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::DeviceSelected(GcurSel);
+#endif
 #endif
 
 #ifndef IMPROVED_VIDEOMODE
@@ -849,7 +913,8 @@ psSelectDevice()
 		}
 	}
 #else
-	if ( !useDefault )
+	// Mode isn't known if monitor has changed
+	if (!useDefault || GcurSelVM < 0 || GcurSelVM >= RwEngineGetNumVideoModes())
 	{
 		if(FrontEndMenuManager.m_nPrefsWidth == 0 ||
 		   FrontEndMenuManager.m_nPrefsHeight == 0 ||
@@ -930,6 +995,10 @@ psSelectDevice()
 		FrontEndMenuManager.m_nCurrOption = 0;
 #endif
 	
+#ifdef DISPLAY_OPTIONS
+	CDisplayOptions::SetEngineRefreshRate();
+#endif
+
 	/* Set up the video mode and set the apps window
 	* dimensions to match */
 	if (!RwEngineSetVideoMode(GcurSelVM))
@@ -968,6 +1037,14 @@ psSelectDevice()
 		RsGlobal.height = FrontEndMenuManager.m_nPrefsHeight;
 		
 		PSGLOBAL(fullScreen) = !FrontEndMenuManager.m_nPrefsWindowed;
+
+#ifdef DISPLAY_OPTIONS
+	int32 monitorX, monitorY, monitorWidth, monitorHeight;
+	if (CDisplayOptions::IsBorderless() && CDisplayOptions::GetMonitorRect(GcurSel, monitorX, monitorY, monitorWidth, monitorHeight)) {
+		RsGlobal.maximumWidth = RsGlobal.width = monitorWidth;
+		RsGlobal.maximumHeight = RsGlobal.height = monitorHeight;
+	}
+#endif
 #endif
 
 #ifdef MULTISAMPLING
@@ -985,6 +1062,15 @@ void cursorCB(GLFWwindow* window, double xpos, double ypos);
 void cursorEnterCB(GLFWwindow* window, int entered);
 void windowFocusCB(GLFWwindow* window, int focused);
 void windowIconifyCB(GLFWwindow* window, int iconified);
+#ifdef SDL3_GAMEPAD
+// Never call joystick functions of GLFW then, it would load XInput and DirectInput
+void _InputInitialiseJoys()
+{
+	PSGLOBAL(joy1id) = -1;
+	PSGLOBAL(joy2id) = -1;
+	CSdlGamepad::Initialise();
+}
+#else
 void joysChangeCB(int jid, int event);
 
 bool IsThisJoystickBlacklisted(int i)
@@ -1061,6 +1147,7 @@ void _InputInitialiseJoys()
 		ControlsManager.InitDefaultControlConfigJoyPad(count);
 	}
 }
+#endif
 
 int lastCursorMode = GLFW_CURSOR_HIDDEN;
 long _InputInitialiseMouse(bool exclusive)
@@ -1099,10 +1186,47 @@ bool _InputMouseNeedsExclusive()
 	return !(vm.flags & rwVIDEOMODEEXCLUSIVE) || lastCursorMode == GLFW_CURSOR_HIDDEN;
 }
 
+#ifdef DISPLAY_OPTIONS
+static void
+PlaceWindowOnMonitor(void)
+{
+	int32 monitorX, monitorY, monitorWidth, monitorHeight;
+	if (CDisplayOptions::ms_nScreenMode == CDisplayOptions::SCREEN_FULLSCREEN || !CDisplayOptions::GetMonitorRect(GcurSel, monitorX, monitorY, monitorWidth, monitorHeight))
+		return;
+
+	if (CDisplayOptions::IsBorderless()) {
+#ifdef _WIN32
+		// GLFW's full screen window is always on top of the others here, so it wouldn't be any better than the real one
+		glfwSetWindowAttrib(PSGLOBAL(window), GLFW_DECORATED, GLFW_FALSE);
+		glfwSetWindowPos(PSGLOBAL(window), monitorX, monitorY);
+		glfwSetWindowSize(PSGLOBAL(window), monitorWidth, monitorHeight);
+#else
+		// Panels and docks only make room for full screen windows. Mode stays the same.
+		int numMonitors;
+		GLFWmonitor **monitors = glfwGetMonitors(&numMonitors);
+		if (GcurSel < numMonitors) {
+			const GLFWvidmode *mode = glfwGetVideoMode(monitors[GcurSel]);
+			glfwSetWindowAttrib(PSGLOBAL(window), GLFW_AUTO_ICONIFY, GLFW_FALSE);
+			// Some window managers use the monitor the window is on already
+			glfwSetWindowSize(PSGLOBAL(window), 640, 480);
+			glfwSetWindowPos(PSGLOBAL(window), monitorX, monitorY);
+			glfwSetWindowMonitor(PSGLOBAL(window), monitors[GcurSel], 0, 0, mode->width, mode->height, mode->refreshRate);
+		}
+#endif
+	} else if (GcurSel != 0) // desktop picks the place on the first one
+		glfwSetWindowPos(PSGLOBAL(window), monitorX + Max(0, (monitorWidth - RsGlobal.maximumWidth) / 2), monitorY + Max(0, (monitorHeight - RsGlobal.maximumHeight) / 2));
+}
+#endif
+
 void psPostRWinit(void)
 {
 	RwVideoMode vm;
 	RwEngineGetVideoModeInfo(&vm, GcurSelVM);
+
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::HookWindow(glfwGetWin32Window(PSGLOBAL(window)));
+	CWinPlatform::AttachWindow(glfwGetWin32Window(PSGLOBAL(window)));
+#endif
 
 	glfwSetFramebufferSizeCallback(PSGLOBAL(window), resizeCB);
 #ifndef IGNORE_MOUSE_KEYBOARD
@@ -1115,13 +1239,18 @@ void psPostRWinit(void)
 #endif
 	glfwSetWindowIconifyCallback(PSGLOBAL(window), windowIconifyCB);
 	glfwSetWindowFocusCallback(PSGLOBAL(window), windowFocusCB);
+#ifndef SDL3_GAMEPAD
 	glfwSetJoystickCallback(joysChangeCB);
+#endif
 
 	_InputInitialiseJoys();
 	_InputInitialiseMouse(false);
 
 	if(!(vm.flags & rwVIDEOMODEEXCLUSIVE))
 		glfwSetWindowSize(PSGLOBAL(window), RsGlobal.maximumWidth, RsGlobal.maximumHeight);
+#ifdef DISPLAY_OPTIONS
+	PlaceWindowOnMonitor();
+#endif
 
 	// Make sure all keys are released
 	CPad::GetPad(0)->Clear(true);
@@ -1931,6 +2060,9 @@ WinMain(HINSTANCE instance,
 	RwInt32 argc;
 	RwChar** argv;
 	SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, nil, SPIF_SENDCHANGE);
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::Initialise();
+#endif
 
 #ifndef MASTER
 	if (strstr(cmdLine, "-console"))
@@ -2060,8 +2192,10 @@ main(int argc, char *argv[])
 		RsEventHandler(rsCAMERASIZE, &r);
 	}
 #ifdef _WIN32
+#ifndef WINDOWS_INTEGRATION
 	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, FALSE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, FALSE, nil, SPIF_SENDCHANGE);
+#endif
 	
 
 	STICKYKEYS SavedStickyKeys;
@@ -2171,6 +2305,9 @@ main(int argc, char *argv[])
 #endif
 		{
 			glfwPollEvents();
+#ifdef WINDOWS_INTEGRATION
+			CWinPlatform::UpdateKeepAwake(gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_bMenuActive && WindowFocused);
+#endif
 #ifdef GET_KEYBOARD_INPUT_FROM_X11
 			checkKeyPresses();
 #endif
@@ -2502,6 +2639,10 @@ main(int argc, char *argv[])
 	centreMouseForDesktop();
 	RsEventHandler(rsRWTERMINATE, nil);
 
+#ifdef SDL3_GAMEPAD
+	CSdlGamepad::Shutdown();
+#endif
+
 	/*
 	 * Free the platform dependent data...
 	 */
@@ -2514,8 +2655,12 @@ main(int argc, char *argv[])
 	free(argv);
 	
 	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &SavedStickyKeys, SPIF_SENDCHANGE);
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::UpdateKeepAwake(false);
+#else
 	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, TRUE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, TRUE, nil, SPIF_SENDCHANGE);
+#endif
 	SetErrorMode(0);
 #endif
 
@@ -2529,9 +2674,59 @@ main(int argc, char *argv[])
 RwV2d leftStickPos;
 RwV2d rightStickPos;
 
+#ifdef SDL3_GAMEPAD
+// Fills in what GLFW would have given us. Also the button numbers, so that bindings stay the same.
+static bool GetSdlGamepad(int32 player, GLFWgamepadstate &gamepadState)
+{
+	SdlGamepadState state;
+	bool connected = CSdlGamepad::GetState(player, state);
+	RwInt8 &joyid = player == 0 ? PSGLOBAL(joy1id) : PSGLOBAL(joy2id);
+
+	if (connected && joyid == -1 && player == 0) {
+		// This is behind LOAD_INI_SETTINGS, because otherwise the Init call below will destroy/overwrite your bindings.
+#ifdef LOAD_INI_SETTINGS
+		ControlsManager.InitDefaultControlConfigJoyPad(MAX_BUTTONS); // SDL maps every controller to the same buttons
+#endif
+	}
+	joyid = connected ? player : -1;
+	if (!connected)
+		return false;
+
+	memset(&gamepadState, 0, sizeof(gamepadState));
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_CROSS] = state.cross;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_CIRCLE] = state.circle;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_SQUARE] = state.square;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_TRIANGLE] = state.triangle;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_LEFT_BUMPER] = state.l1;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER] = state.r1;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_BACK] = state.select;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_START] = state.start;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_LEFT_THUMB] = state.l3;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_RIGHT_THUMB] = state.r3;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_DPAD_UP] = state.up;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_DPAD_RIGHT] = state.right;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_DPAD_DOWN] = state.down;
+	gamepadState.buttons[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] = state.left;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_X] = state.leftX;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_Y] = state.leftY;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_X] = state.rightX;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y] = state.rightY;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] = state.l2 * 2.0f - 1.0f;
+	gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = state.r2 * 2.0f - 1.0f;
+	return true;
+}
+#endif
+
 void CapturePad(RwInt32 padID)
 {
 	int8 glfwPad = -1;
+
+#ifdef SDL3_GAMEPAD
+	GLFWgamepadstate gamepadState;
+	if (padID == 0)
+		CSdlGamepad::Update();
+	GetSdlGamepad(padID, gamepadState);
+#endif
 
 	if( padID == 0 )
 		glfwPad = PSGLOBAL(joy1id);
@@ -2543,10 +2738,16 @@ void CapturePad(RwInt32 padID)
 	if ( glfwPad == -1 )
 		return;
 	
+#ifdef SDL3_GAMEPAD
+	const int numButtons = ARRAY_SIZE(gamepadState.buttons), numAxes = ARRAY_SIZE(gamepadState.axes);
+	const uint8 *buttons = gamepadState.buttons;
+	const float *axes = gamepadState.axes;
+#else
 	int numButtons, numAxes;
 	const uint8 *buttons = glfwGetJoystickButtons(glfwPad, &numButtons);
 	const float *axes = glfwGetJoystickAxes(glfwPad, &numAxes);
 	GLFWgamepadstate gamepadState;
+#endif
 
 	if (ControlsManager.m_bFirstCapture == false) {
 		memcpy(&ControlsManager.m_OldState, &ControlsManager.m_NewState, sizeof(ControlsManager.m_NewState));
@@ -2555,21 +2756,39 @@ void CapturePad(RwInt32 padID)
 		ControlsManager.m_NewState.mappedButtons[15] = ControlsManager.m_NewState.mappedButtons[16] = 0;
 	}
 
+#ifdef SDL3_GAMEPAD
+	memset(ControlsManager.m_NewState.buttons, 0, sizeof(ControlsManager.m_NewState.buttons));
+	memcpy(ControlsManager.m_NewState.buttons, buttons, numButtons);
+#else
 	memcpy(ControlsManager.m_NewState.buttons, buttons, sizeof(ControlsManager.m_NewState.buttons));
+#endif
 	ControlsManager.m_NewState.numButtons = numButtons;
 	ControlsManager.m_NewState.id = glfwPad;
+#ifdef SDL3_GAMEPAD
+	ControlsManager.m_NewState.isGamepad = true;
+#else
 	ControlsManager.m_NewState.isGamepad = glfwGetGamepadState(glfwPad, &gamepadState);
+#endif
 	if (ControlsManager.m_NewState.isGamepad) {
 		memcpy(&ControlsManager.m_NewState.mappedButtons, gamepadState.buttons, sizeof(gamepadState.buttons));
 		float lt = gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER], rt = gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER];
 
 		// glfw returns 0.0 for non-existent axises(which is bullocks) so we treat it as deadzone, and keep value of previous frame.
 		// otherwise if this axis is present, -1 = released, 1 = pressed
+#ifdef PAD_SETTINGS
+		// Only on or off here, but with the thresholds of the settings
+		if (lt != 0.0f)
+			ControlsManager.m_NewState.mappedButtons[15] = CPad::ApplyTriggerButton(padID, CPadSettings::LEFT, (lt + 1.0f) * 0.5f);
+
+		if (rt != 0.0f)
+			ControlsManager.m_NewState.mappedButtons[16] = CPad::ApplyTriggerButton(padID, CPadSettings::RIGHT, (rt + 1.0f) * 0.5f);
+#else
 		if (lt != 0.0f)
 			ControlsManager.m_NewState.mappedButtons[15] = lt > -0.8f;
 
 		if (rt != 0.0f)
 			ControlsManager.m_NewState.mappedButtons[16] = rt > -0.8f;
+#endif
 	}
 	// TODO? L2-R2 axes(not buttons-that's fine) on joysticks that don't have SDL gamepad mapping AREN'T handled, and I think it's impossible to do without mapping.
 
@@ -2608,17 +2827,21 @@ void CapturePad(RwInt32 padID)
 		
 		CPad *pad = CPad::GetPad(bs.padID);
 
-		if ( Abs(leftStickPos.x)  > 0.3f )
+#ifdef PAD_SETTINGS
+		pad->ApplySticks(leftStickPos.x, leftStickPos.y, rightStickPos.x, rightStickPos.y);
+#else
+		if ( Abs(leftStickPos.x)  > ControlsManager.m_lStickDeadzone )
 			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f);
 		
-		if ( Abs(leftStickPos.y)  > 0.3f )
+		if ( Abs(leftStickPos.y)  > ControlsManager.m_lStickDeadzone )
 			pad->PCTempJoyState.LeftStickY	= (int32)(leftStickPos.y  * 128.0f);
 		
-		if ( Abs(rightStickPos.x) > 0.3f )
+		if ( Abs(rightStickPos.x) > ControlsManager.m_rStickDeadzone )
 			pad->PCTempJoyState.RightStickX = (int32)(rightStickPos.x * 128.0f);
 
-		if ( Abs(rightStickPos.y) > 0.3f )
+		if ( Abs(rightStickPos.y) > ControlsManager.m_rStickDeadzone )
 			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f);
+#endif
 	}
 
 	_psHandleVibration();
@@ -2626,6 +2849,7 @@ void CapturePad(RwInt32 padID)
 	return;
 }
 
+#ifndef SDL3_GAMEPAD
 void joysChangeCB(int jid, int event)
 {
 	if (event == GLFW_CONNECTED && !IsThisJoystickBlacklisted(jid)) {
@@ -2650,6 +2874,7 @@ void joysChangeCB(int jid, int event)
 			PSGLOBAL(joy2id) = -1;
 	}
 }
+#endif
 
 #if (defined(_MSC_VER))
 int strcasecmp(const char* str1, const char* str2)

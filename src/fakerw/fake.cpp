@@ -606,6 +606,9 @@ RwBool RwD3D8DeviceSupportsDXTTexture(void) { return true; }
 
 void RwD3D8EngineSetMultiSamplingLevels(RwUInt32 level) { Engine::setMultiSamplingLevels(level); }
 RwUInt32 RwD3D8EngineGetMaxMultiSamplingLevels(void) { return Engine::getMaxMultiSamplingLevels(); }
+// highest one that works and isn't above limit
+RwUInt32 RwD3D8EngineFindMultiSamplingLevels(RwUInt32 limit) { return Engine::getMaxMultiSamplingLevels(limit); }
+RwUInt32 RwD3D8EngineGetMultiSamplingLevels(void) { return Engine::getMultiSamplingLevels(); }
 
 
 RpMaterial *RpMaterialCreate(void) { return Material::create(); }

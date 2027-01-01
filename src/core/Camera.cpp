@@ -33,6 +33,8 @@
 #include "Debug.h"
 #include "GenericGameStorage.h"
 #include "Camera.h"
+#include "extrasettings.h"
+#include "sacontrols.h"
 
 enum
 {
@@ -552,6 +554,9 @@ CCamera::Process(void)
 	// Process Shake
 	float shakeStrength = m_fCamShakeForce - 0.28f*(CTimer::GetTimeInMilliseconds()-m_uiCamShakeStart)/1000.0f;
 	shakeStrength = Clamp(shakeStrength, 0.0f, 2.0f);
+#ifdef EXTRA_SETTINGS
+	shakeStrength *= CExtraSettings::ms_fCameraShake;
+#endif
 	int shakeRand = CGeneral::GetRandomNumber();
 	float shakeOffset = shakeStrength*0.1f;
 	GetMatrix().GetPosition().x += shakeOffset * ((shakeRand & 0xF) - 7);
@@ -571,7 +576,11 @@ CCamera::Process(void)
 	}
 
 	CalculateDerivedValues();
+#ifdef EXTRA_SETTINGS
+	CDraw::SetFOV(CExtraSettings::ProcessFOV(FOV));
+#else
 	CDraw::SetFOV(FOV);
+#endif
 
 	// Set RW camera
 #ifndef MASTER
@@ -616,7 +625,11 @@ CCamera::Process(void)
 
 	// LOD dist
 	if(!CCutsceneMgr::IsRunning() || CCutsceneMgr::UseLodMultiplier()){
+#ifdef EXTRA_SETTINGS
+		LODDistMultiplier = 70.0f/FOV;	// don't let FOV setting shorten the draw distance
+#else
 		LODDistMultiplier = 70.0f/CDraw::GetFOV();
+#endif
 
 		if(GetPosition().z > 55.0f && FindPlayerVehicle() && FindPlayerVehicle()->pHandling->Flags & (HANDLING_IS_HELI|HANDLING_IS_PLANE) ||
 		   FindPlayerPed()->m_attachedTo){
@@ -650,6 +663,11 @@ CCamera::Process(void)
 
 	if(Cams[ActiveCam].DirectionWasLooking != LOOKING_FORWARD && Cams[ActiveCam].Mode != CCam::MODE_TOP_DOWN_PED){
 		Cams[ActiveCam].Source = Cams[ActiveCam].SourceBeforeLookBehind;
+#ifdef SA_CONTROLS
+		if(CSAControls::IsOn() && CSAControls::IsLookingBehind())
+			Orientation += CSAControls::GetLookBehindAngle();
+		else
+#endif
 		Orientation += PI;
 	}
 
@@ -908,7 +926,7 @@ CCamera::CamControl(void)
 					ReqMode = CCam::MODE_1STPERSON;
 				}
 #ifdef FREE_CAM
-				else if (bFreeCam) {
+				else if (IsFreeCam()) {
 					if (CarZoomIndicator == CAM_ZOOM_1)
 						CarZoomValue = LCS_ZOOM_ONE_DISTANCE[vehArrPos];
 					else if (CarZoomIndicator == CAM_ZOOM_2)
@@ -1015,11 +1033,24 @@ CCamera::CamControl(void)
 
 			ReqMode = CCam::MODE_FOLLOWPED;
 
+#ifdef GTAIV_PAD_SETUP
+			// First person weapons are aimed with the right stick in that setup, so it can't be used for looking around too.
+			// That would disable the controls, and with them the target button. After aiming it has to be let go first.
+			static bool bRightStickWasAiming = false;
+			if(CPad::GetPad(0)->IsUsingGTAIVSetup() && Using1stPersonWeaponMode())
+				bRightStickWasAiming = true;
+			else if(!CPad::GetPad(0)->LookAroundLeftRight() && !CPad::GetPad(0)->LookAroundUpDown())
+				bRightStickWasAiming = false;
+#endif
+
 			// Check 1st person mode
 			if((m_bLookingAtPlayer || m_bEnable1rstPersonCamCntrlsScript) && pTargetEntity->IsPed() &&
 			   (!m_WideScreenOn || m_bEnable1rstPersonCamCntrlsScript) && !Cams[0].Using3rdPersonMouseCam()
 #ifdef FREE_CAM
-			   && (!CCamera::bFreeCam || m_bEnable1rstPersonCamCntrlsScript)
+			   && (!CCamera::IsFreeCam() || m_bEnable1rstPersonCamCntrlsScript)
+#endif
+#ifdef GTAIV_PAD_SETUP
+			   && !bRightStickWasAiming
 #endif
 			   ){
 				// See if we want to enter first person mode
@@ -1032,6 +1063,7 @@ CCamera::CamControl(void)
 					if(CPad::GetPad(0)->GetPedWalkLeftRight() || CPad::GetPad(0)->GetPedWalkUpDown() ||
 					   CPad::GetPad(0)->GetSquare() || CPad::GetPad(0)->GetTriangle() ||
 					   CPad::GetPad(0)->GetCross() || CPad::GetPad(0)->GetCircle() ||
+					   CPad::GetPad(0)->IsUsingGTAIVSetup() && CPad::GetPad(0)->GetRightShoulder2() ||
 					   CTimer::GetTimeInMilliseconds() - m_uiFirstPersonCamLastInputTime > 2850.0f){
 						m_bFirstPersonBeingUsed = false;
 					}else if(CPad::GetPad(0)->TargetJustDown()){
@@ -3721,7 +3753,7 @@ CCamera::SetZoomValueCamStringScript(int16 dist)
 		GetArrPosForVehicleType(vehApp, vehArrPos);
 
 #ifdef FREE_CAM
-		if (bFreeCam) {
+		if (IsFreeCam()) {
 			switch (dist) {
 			case 0: m_fCarZoomValueScript = LCS_ZOOM_ONE_DISTANCE[vehArrPos]; break;
 			case 1: m_fCarZoomValueScript = LCS_ZOOM_TWO_DISTANCE[vehArrPos]; break;
@@ -3977,8 +4009,13 @@ CCamera::Find3rdPersonCamTargetVector(float dist, CVector pos, CVector &source, 
 		float angleY = DEGTORAD((0.5f-m_f3rdPersonCHairMultY) * 1.8f * 0.5f * Cams[ActiveCam].FOV);
 		source = Cams[ActiveCam].Source;
 		target = Cams[ActiveCam].Front;
+#ifdef EXTRA_SETTINGS
+		target += Cams[ActiveCam].Up * Tan(angleY) * CExtraSettings::GetFOVScale();
+		target += CrossProduct(Cams[ActiveCam].Front, Cams[ActiveCam].Up) * Tan(angleX) * CExtraSettings::GetFOVScale();
+#else
 		target += Cams[ActiveCam].Up * Tan(angleY);
 		target += CrossProduct(Cams[ActiveCam].Front, Cams[ActiveCam].Up) * Tan(angleX);
+#endif
 		target.Normalise();
 		source += DotProduct(pos - source, target)*target;
 		target = dist*target + source;
@@ -3992,6 +4029,11 @@ CCamera::Find3rdPersonQuickAimPitch(void)
 	float clampedFrontZ = Clamp(Cams[ActiveCam].Front.z, -1.0f, 1.0f);
 
 	float rot = Asin(clampedFrontZ);
+
+#ifdef EXTRA_SETTINGS
+	if(CExtraSettings::GetFOVScale() != 1.0f)
+		return -(Atan(Tan(DEGTORAD((0.5f - m_f3rdPersonCHairMultY) * 1.8f * 0.5f * Cams[ActiveCam].FOV)) * CExtraSettings::GetFOVScale()) + rot);
+#endif
 
 	return -(DEGTORAD(((0.5f - m_f3rdPersonCHairMultY) * 1.8f * 0.5f * Cams[ActiveCam].FOV)) + rot);
 }

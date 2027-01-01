@@ -6,6 +6,7 @@
 #include "skeleton.h"
 #include "Debug.h"
 #include "MBlur.h"
+#include "postfx.h"
 #if !defined(FINAL) || defined(DEBUGMENU)
 #include "rtcharse.h"
 #endif
@@ -583,7 +584,12 @@ CameraSize(RwCamera * camera, RwRect * rect,
 			raster->height = zRaster->height = rect->h;
 #endif
 #ifdef FIX_BUGS
+#ifdef EXTENDED_COLOURFILTER
+			// These are used without blur too
+			if(CPostFX::pFrontBuffer){
+#else
 			if(CMBlur::BlurOn){
+#endif
 				CMBlur::MotionBlurClose();
 				CMBlur::MotionBlurOpen(camera);
 			}

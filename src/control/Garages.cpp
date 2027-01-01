@@ -611,6 +611,7 @@ void CGarage::Update()
 						case 0:
 						case 1:
 						case 2:
+						case CPad::SETUP_GTAIV:
 							CHud::SetHelpMessage(TheText.Get("GA_6"), false); // Arm with ~h~~k~~PED_FIREWEAPON~ button~w~. Bomb will go off when engine is started.
 							break;
 						case 3:
@@ -623,6 +624,7 @@ void CGarage::Update()
 						case 0:
 						case 1:
 						case 2:
+						case CPad::SETUP_GTAIV:
 							CHud::SetHelpMessage(TheText.Get("GA_7"), false); // Park it, prime it by pressing the ~h~~k~~PED_FIREWEAPON~ button~w~ and LEG IT!
 							break;
 						case 3:

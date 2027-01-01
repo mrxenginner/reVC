@@ -56,6 +56,9 @@ struct Im2DVertexUV2 : rw::RWDEVICE::Im2DVertex
 
 #ifdef RW_D3D9
 static void *screenDroplet_PS;
+#ifdef RW_D3D11
+static void *im2d_UV2_VS;
+#endif
 #endif
 #ifdef RW_GL3
 static rw::gl3::Shader *screenDroplet;
@@ -112,8 +115,13 @@ ScreenDroplets::InitDraw(void)
 
 	openim2d_uv2();
 #ifdef RW_D3D9
-#include "shaders/obj/screenDroplet_PS.inc"
+#include D3DSHADER(shaders/obj/screenDroplet_PS.inc, shaders/d3d11/screenDroplet_PS.inc)
 	screenDroplet_PS = rw::d3d::createPixelShader(screenDroplet_PS_cso);
+#ifdef RW_D3D11
+#include "shaders/d3d11/im2d_UV2_VS.inc"
+	im2d_UV2_VS = rw::d3d::createVertexShader(im2d_UV2_VS_cso);
+	assert(im2d_UV2_VS);
+#endif
 #endif
 #ifdef RW_GL3
 	using namespace rw::gl3;
@@ -147,6 +155,12 @@ ScreenDroplets::Shutdown(void)
 		rw::d3d::destroyPixelShader(screenDroplet_PS);
 		screenDroplet_PS = nil;
 	}
+#ifdef RW_D3D11
+	if(im2d_UV2_VS){
+		rw::d3d::destroyVertexShader(im2d_UV2_VS);
+		im2d_UV2_VS = nil;
+	}
+#endif
 #endif
 #ifdef RW_GL3
 	if(screenDroplet){
@@ -607,7 +621,12 @@ openim2d_uv2(void)
 	using namespace rw;
 	using namespace d3d;
 	D3DVERTEXELEMENT9 elements[5] = {
+#ifdef RW_D3D11
+		// there's no way around the vertex shader
+		{ 0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
+#else
 		{ 0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITIONT, 0 },
+#endif
 		{ 0, offsetof(Im2DVertexUV2, color), D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0 },
 		{ 0, offsetof(Im2DVertexUV2, u), D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
 		{ 0, offsetof(Im2DVertexUV2, u2), D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 1 },
@@ -668,6 +687,10 @@ RenderIndexedPrimitive_UV2(RwPrimitiveType primType, Im2DVertexUV2 *vertices, Rw
 	setStreamSource(0, im2dvertbuf_uv2, 0, sizeof(Im2DVertexUV2));
 	setIndices(im2dindbuf_uv2);
 	setVertexDeclaration(im2ddecl_uv2);
+#ifdef RW_D3D11
+	im2DSetXform();
+	setVertexShader(im2d_UV2_VS);
+#endif
 
 	if(im2dOverridePS)
 		setPixelShader(im2dOverridePS);

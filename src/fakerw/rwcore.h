@@ -422,5 +422,7 @@ void RwD3D8EngineSetRefreshRate(RwUInt32 refreshRate);
 RwBool RwD3D8DeviceSupportsDXTTexture(void);
 void RwD3D8EngineSetMultiSamplingLevels(RwUInt32 level);
 RwUInt32 RwD3D8EngineGetMaxMultiSamplingLevels(void);
+RwUInt32 RwD3D8EngineFindMultiSamplingLevels(RwUInt32 limit);
+RwUInt32 RwD3D8EngineGetMultiSamplingLevels(void);
 
 #endif // __GTA_RWCORE_H__

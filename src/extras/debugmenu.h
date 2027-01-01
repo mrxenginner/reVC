@@ -119,21 +119,28 @@ _TWEEKCLASS(CTweakFloat, float);
 
 typedef void (*TriggerFunc)(void);
 
-struct Menu;
+struct MenuEntry;
+typedef MenuEntry DebugMenuEntry;
 
-struct MenuEntry
+// State and settings. The input is in debugmenuinput.h
+class CDebugMenu
 {
-	int type;
-	const char *name;
-	MenuEntry *next;
-	RwRect r;
-	Menu *menu;
+	static bool ms_bOpen;
+	static bool ms_bPausedGame;	// by us, and not by somebody else
+public:
+	// [DebugMenu] of reVC.ini
+	static bool ms_bEnabled;
+	static bool ms_bPauseGame;
+	static float ms_fScale;
 
-	MenuEntry(const char *name);
-	virtual ~MenuEntry(void) { free((void*)name); }
+	static bool IsOpen(void) { return ms_bOpen; }
+	static void Open(void);
+	static void Close(void);
+	static void UpdatePause(void);
 };
 
-typedef MenuEntry DebugMenuEntry;
+#define DEBUGMENU_SCALE_MIN 0.75f
+#define DEBUGMENU_SCALE_MAX 2.5f
 
 MenuEntry *DebugMenuAddInt8(const char *path, const char *name, int8 *ptr, TriggerFunc triggerFunc, int8 step, int8 lowerBound, int8 upperBound, const char **strings);
 MenuEntry *DebugMenuAddInt16(const char *path, const char *name, int16 *ptr, TriggerFunc triggerFunc, int16 step, int16 lowerBound, int16 upperBound, const char **strings);
@@ -202,6 +209,12 @@ inline DebugMenuEntry *DebugMenuAddVarBool8(const char *path, const char *name, 
 {
 	return DebugMenuAddVarBool8(path, name, (int8_t*)ptr, triggerFunc);
 }
+#else
+class CDebugMenu
+{
+public:
+	static bool IsOpen(void) { return false; }
+};
 #endif
 
 #endif // __GTA_DEBUGMENU_H__

@@ -25,6 +25,7 @@
 #include "Bike.h"
 #include "Glass.h"
 #include "SpecialFX.h"
+#include "aiming.h"
 
 uint16 nPlayerInComboMove;
 RpClump* flyingClumpTemp;
@@ -2657,6 +2658,9 @@ CPed::InflictDamage(CEntity *damagedBy, eWeaponType method, float damage, ePedPi
 	bool headShot = false;
 	bool willLinger = false;
 	int random;
+#ifdef MODERN_AIMING
+	CAiming::HitCheck hitCheck(this, damagedBy, method, pedPiece == PEDPIECE_HEAD);
+#endif
 
 	if (damagedBy == FindPlayerPed() && damagedBy != this && damage > 3.0f)
 		++CWorld::Players[CWorld::PlayerInFocus].m_nHavocLevel;

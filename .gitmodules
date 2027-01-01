@@ -12,5 +12,5 @@
 	branch = master
 [submodule "vendor/librw"]
 	path = vendor/librw
-	url = https://github.com/mrxenginner/librw.git
-	branch = master
+	url = https://github.com/ko32190/librw.git
+	branch = claude/trusting-hamilton-ddem4v

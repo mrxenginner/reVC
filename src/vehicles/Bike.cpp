@@ -6,6 +6,7 @@
 #include "Timecycle.h"
 #include "ZoneCull.h"
 #include "Camera.h"
+#include "sacontrols.h"
 #include "Darkel.h"
 #include "Rubbish.h"
 #include "Explosion.h"
@@ -1845,7 +1846,7 @@ CBike::ProcessControlInputs(uint8 pad)
 	// Lean forward/backward
 	float updown;
 #ifdef FREE_CAM
-	if (CCamera::bFreeCam) updown = CPad::IsAffectedByController ? -CPad::GetPad(pad)->GetSteeringUpDown()/128.0f : CPad::GetPad(pad)->GetCarGunUpDown()/128.0f;
+	if (CCamera::IsFreeCam()) updown = CPad::IsAffectedByController ? -CPad::GetPad(pad)->GetSteeringUpDown()/128.0f : CPad::GetPad(pad)->GetCarGunUpDown()/128.0f;
 	else
 #endif
 	updown = -CPad::GetPad(pad)->GetSteeringUpDown()/128.0f + CPad::GetPad(pad)->GetCarGunUpDown()/128.0f;
@@ -2020,6 +2021,11 @@ CBike::DoDriveByShootings(void)
 
 	bool lookingLeft = false;
 	bool lookingRight = false;
+#ifdef SA_CONTROLS
+	if(CSAControls::ProcessDriveBy(this, lookingLeft, lookingRight)){
+		// where the camera looks
+	}else
+#endif
 	if(TheCamera.Cams[TheCamera.ActiveCam].Mode == CCam::MODE_TOPDOWN ||
 	   TheCamera.m_bObbeCinematicCarCamOn){
 		if(CPad::GetPad(0)->GetLookLeft())

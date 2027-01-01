@@ -2806,10 +2806,11 @@ CPed::PedAnimPullPedOutCB(CAnimBlendAssociation* animAssoc, void* arg)
 				if (pad->GetTarget()
 					|| pad->NewState.LeftStickX
 					|| pad->NewState.LeftStickY
-					|| pad->NewState.DPadUp
-					|| pad->NewState.DPadDown
-					|| pad->NewState.DPadLeft
-					|| pad->NewState.DPadRight) {
+					|| !pad->IsUsingGTAIVSetup() // d-pad isn't for moving there
+						&& (pad->NewState.DPadUp
+						|| pad->NewState.DPadDown
+						|| pad->NewState.DPadLeft
+						|| pad->NewState.DPadRight)) {
 					ped->QuitEnteringCar();
 					ped->RestorePreviousObjective();
 					return;
@@ -3237,10 +3238,11 @@ CPed::PedAnimStepOutCarCB(CAnimBlendAssociation* animAssoc, void* arg)
 			&& (pad->GetTarget()
 				|| pad->NewState.LeftStickX
 				|| pad->NewState.LeftStickY
-				|| pad->NewState.DPadUp
-				|| pad->NewState.DPadDown
-				|| pad->NewState.DPadLeft
-				|| pad->NewState.DPadRight)
+				|| !pad->IsUsingGTAIVSetup() // d-pad isn't for moving there
+					&& (pad->NewState.DPadUp
+					|| pad->NewState.DPadDown
+					|| pad->NewState.DPadLeft
+					|| pad->NewState.DPadRight))
 			|| veh->bIsBus
 			|| veh->m_pCarFire
 			|| engineIsIntact) {

@@ -893,6 +893,20 @@ SectorRadius(float fSize)
 	return Sqrt(Pow(fSize, 2) + Pow(fSize, 2));
 }
 
+// These are put where the camera is, and changed in every frame.
+// That looks like they're moving, but the water doesn't
+static void
+RenderWaterAtomic(RpAtomic *atomic)
+{
+#ifdef MOTION_VECTORS
+	rw::d3d::ignoreMotion(true);
+#endif
+	RpAtomicRender(atomic);
+#ifdef MOTION_VECTORS
+	rw::d3d::ignoreMotion(false);
+#endif
+}
+
 void
 CWaterLevel::RenderWater()
 {
@@ -1438,7 +1452,7 @@ CWaterLevel::RenderTransparentWater(void)
 
 		RwFrameTranslate(RpAtomicGetFrame(ms_pMaskAtomic), &pos, rwCOMBINEREPLACE);
 				
-		RpAtomicRender(ms_pMaskAtomic);
+		RenderWaterAtomic(ms_pMaskAtomic);
 	}
 #else
 	if (!CCullZones::WaterFudge())
@@ -1789,7 +1803,7 @@ CWaterLevel::RenderOneWavySector(float fX, float fY, float fZ, RwRGBA const &col
 	
 			RwFrameTranslate(RpAtomicGetFrame(ms_pWavyAtomic), &pos, rwCOMBINEREPLACE);
 		
-			RpAtomicRender(ms_pWavyAtomic);
+			RenderWaterAtomic(ms_pWavyAtomic);
 		}
 	}
 }
@@ -2115,7 +2129,7 @@ CWaterLevel::RenderWavyMask(float fX, float fY, float fZ,
 #ifdef PS2
 			RpSkyTexCacheFlush();
 #endif
-			RpAtomicRender(ms_pMaskAtomic);
+			RenderWaterAtomic(ms_pMaskAtomic);
 		}
 	}
 #endif
