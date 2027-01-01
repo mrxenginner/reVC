@@ -21,6 +21,8 @@
 #include "Frontend.h"
 #include "Camera.h"
 #include "sacontrols.h"
+#include "debugmenu.h"
+#include "debugmenuinput.h"
 #include "Game.h"
 #include "CutsceneMgr.h"
 #include "Font.h"
@@ -1707,7 +1709,7 @@ void CPad::ApplySticks(float leftX, float leftY, float rightX, float rightY)
 	}
 
 	// Every stick keeps its own settings. The menu is always used with the left one.
-	bool swap = CPadSettings::ms_bSwapSticks && !FrontEndMenuManager.m_bMenuActive;
+	bool swap = CPadSettings::ms_bSwapSticks && !FrontEndMenuManager.m_bMenuActive && !CDebugMenu::IsOpen();
 	int32 left = swap ? CPadSettings::RIGHT : CPadSettings::LEFT;
 	int32 right = swap ? CPadSettings::LEFT : CPadSettings::RIGHT;
 	int16 x = input.outX[left] * 128.0f * ControlsManager.m_lStickSensX;
@@ -2007,7 +2009,7 @@ static void UpdateGTAIVSetup(const CControllerState &state)
 	LeftTriggerFromCar = state.LeftShoulder2 && (LeftTriggerFromCar || IsDriving());
 	RightTriggerFromCar = state.RightShoulder2 && (RightTriggerFromCar || IsDriving());
 
-	bool inMenu = FrontEndMenuManager.m_bMenuActive;
+	bool inMenu = FrontEndMenuManager.m_bMenuActive || CDebugMenu::IsOpen();
 	SelectButton.Update(state.Select != 0, inMenu);
 	DPadLeftButton.Update(state.DPadLeft != 0, inMenu);
 	DPadRightButton.Update(state.DPadRight != 0, inMenu);
@@ -2090,18 +2092,22 @@ void CPad::UpdatePads(void)
 	CPadSettings::UpdatePrompts();
 #endif
 
+	// Improve keyboard input latency part 1
+#ifdef FIX_BUGS
+	OldKeyState = NewKeyState;
+	NewKeyState = TempKeyState;
+#endif
+
+#ifdef DEBUGMENU
+	CDebugMenuInput::Capture();
+#endif
+
 #ifdef PAD_SETTINGS
 	CPadSettings::ms_buttons = GetPad(0)->PCTempJoyState;
 #endif
 
 	IgnoreMenuButtons(GetPad(0)->PCTempJoyState);
 	UpdateGTAIVSetup(GetPad(0)->PCTempJoyState);
-
-	// Improve keyboard input latency part 1
-#ifdef FIX_BUGS
-	OldKeyState = NewKeyState;
-	NewKeyState = TempKeyState;
-#endif
 
 #ifdef DETECT_PAD_INPUT_SWITCH
 	if (GetPad(0)->PCTempJoyState.CheckForInput())

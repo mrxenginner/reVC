@@ -35,6 +35,7 @@ typedef UINT (WINAPI *GetDpiForWindow_t)(HWND);
 static AdjustWindowRectExForDpi_t pAdjustWindowRectExForDpi;
 static GetDpiForMonitor_t pGetDpiForMonitor;
 
+static HWND gWindow;
 static HPOWERNOTIFY gDisplayNotification;
 static bool gDisplayOff;
 static bool gMovingWindow;
@@ -70,6 +71,7 @@ void
 CWinPlatform::AttachWindow(HWND window)
 {
 	DetachWindow(); // GLFW makes a new one for some settings
+	gWindow = window;
 	// Windows tells the current state right away
 	gDisplayOff = false;
 	gDisplayNotification = RegisterPowerSettingNotification(window, &gGuidConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
@@ -81,6 +83,7 @@ CWinPlatform::DetachWindow(void)
 	if (gDisplayNotification)
 		UnregisterPowerSettingNotification(gDisplayNotification);
 	gDisplayNotification = nil;
+	gWindow = nil;
 	UpdateKeepAwake(false);
 }
 
@@ -110,6 +113,12 @@ void
 CWinPlatform::AdjustWindowRect(RECT *rect, DWORD style, const RECT *monitorRect)
 {
 	AdjustForDpi(rect, style, 0, GetMonitorDpi(MonitorFromRect(monitorRect, MONITOR_DEFAULTTOPRIMARY)));
+}
+
+float
+CWinPlatform::GetDpiScale(void)
+{
+	return GetMonitorDpi(MonitorFromWindow(gWindow, MONITOR_DEFAULTTOPRIMARY)) / 96.0f;
 }
 
 void

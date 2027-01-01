@@ -3,6 +3,7 @@
 #include "ControllerConfig.h"
 #include "Frontend.h"
 #include "Camera.h"
+#include "debugmenu.h"
 
 #include "rwcore.h"
 #include "skeleton.h"
@@ -311,7 +312,8 @@ HandleKeyDown(RsKeyStatus *keyStatus)
 					if ( c < 255 )
 					{
 						CPad::TempKeyState.VK_KEYS[c] = 255;
-						pad0->AddToPCCheatString(c);
+						if ( !CDebugMenu::IsOpen() ) // letters are for the search there
+							pad0->AddToPCCheatString(c);
 					}
 					break;
 				}

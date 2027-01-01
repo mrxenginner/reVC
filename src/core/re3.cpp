@@ -36,6 +36,10 @@
 #include "PlayerPed.h"
 #include "Radar.h"
 #include "debugmenu.h"
+#include "debugmenuinput.h"
+#include "aiming.h"
+#include "DMAudio.h"
+#include "sampman.h"
 #include "Frontend.h"
 #include "WaterLevel.h"
 #include "main.h"
@@ -811,6 +815,16 @@ bool LoadINISettings()
 	CPopulation::MaxNumberOfPedsInUseInterior = DEFAULT_MAX_NUMBER_OF_PEDS_INTERIOR * CIniFile::PedNumberMultiplier;
 	CCarCtrl::MaxNumberOfCarsInUse = DEFAULT_MAX_NUMBER_OF_CARS * CIniFile::CarNumberMultiplier;
 #endif
+#ifdef DEBUGMENU
+	char name[CDebugMenuInput::TOGGLE_NAME_LENGTH + 1]; // too long is unknown, and not cut off
+	ReadIniIfExists("DebugMenu", "EnableDebugMenu", &CDebugMenu::ms_bEnabled);
+	ReadIniClamped("DebugMenu", "Scale", &CDebugMenu::ms_fScale, DEBUGMENU_SCALE_MIN, DEBUGMENU_SCALE_MAX);
+	ReadIniIfExists("DebugMenu", "PauseGameInDebugMenu", &CDebugMenu::ms_bPauseGame);
+	if (ReadIniIfExists("DebugMenu", "ToggleKey", name, sizeof(name)))
+		CDebugMenuInput::ReadToggleKey(name);
+	if (ReadIniIfExists("DebugMenu", "PadChord", name, sizeof(name)))
+		CDebugMenuInput::ReadPadChord(name);
+#endif
 #ifdef EXTRA_SETTINGS
 	CExtraSettings::SettingsLoaded();
 #endif
@@ -940,6 +954,13 @@ void SaveINISettings()
 #ifdef SA_CONTROLS
 	StoreIni("Camera", "CameraStyle", CSAControls::GetStyleName(CCamera::ms_nCameraStyle), 8);
 	StoreIni("Controller", "ControlStyle", CSAControls::GetStyleName(CSAControls::ms_nControlStyle), 8);
+#endif
+#ifdef DEBUGMENU
+	StoreIni("DebugMenu", "EnableDebugMenu", CDebugMenu::ms_bEnabled);
+	StoreIni("DebugMenu", "Scale", CDebugMenu::ms_fScale);
+	StoreIni("DebugMenu", "ToggleKey", CDebugMenuInput::GetToggleKey(), CDebugMenuInput::TOGGLE_NAME_LENGTH);
+	StoreIni("DebugMenu", "PadChord", CDebugMenuInput::GetPadChord(), 8);
+	StoreIni("DebugMenu", "PauseGameInDebugMenu", CDebugMenu::ms_bPauseGame);
 #endif
 
 	ini.write(cfg);
@@ -1444,6 +1465,31 @@ extern bool gbRenderWorld2;
 		DebugMenuAddVar("Cam", "Cam Mode", &DebugCamMode, nil, 1, 0, CCam::MODE_EDITOR, nil);
 		DebugMenuAddCmd("Cam", "Normal", []() { DebugCamMode = 0; });
 		DebugMenuAddCmd("Cam", "Reset Statics", ResetCamStatics);
+
+		// The same settings as in the pause menu
+#ifdef MODERN_AIMING
+		static const char *aimmodes[] = { "Classic", "Assisted", "Free" };
+		e = DebugMenuAddVar("Aiming", "Aim mode", &CAiming::ms_nMode, nil, 1, 0, CAiming::NUM_MODES-1, aimmodes);
+		DebugMenuEntrySetWrap(e, true);
+		DebugMenuAddVarBool8("Aiming", "Free aim drive-by", &CSAControls::ms_bFreeAimDriveBy, nil);
+		DebugMenuAddVarBool8("Aiming", "Smart target switching", &CAiming::ms_bSmartSwitching, nil);
+		DebugMenuAddVarBool8("Aiming", "Aim friction", &CAiming::ms_bFriction, nil);
+		DebugMenuAddVar("Aiming", "Aim friction strength", &CAiming::ms_fFrictionStrength, nil, 0.05f, 0.0f, 1.0f);
+		DebugMenuAddVarBool8("Aiming", "Aim friction in free mode", &CAiming::ms_bFrictionInFreeMode, nil);
+		DebugMenuAddVarBool8("Aiming", "Crosshair bloom", &CAiming::ms_bBloom, nil);
+		DebugMenuAddVarBool8("Aiming", "Hitmarkers", &CAiming::ms_bHitmarkers, nil);
+		DebugMenuAddVarBool8("Aiming", "Hitmarker sound", &CAiming::ms_bHitmarkerSound, nil);
+#endif
+#ifdef AUDIO_OUTPUT_MODES
+		static const char *outputmodes[] = { "Auto", "Stereo", "Headphones", "5.1", "7.1" };
+		e = DebugMenuAddVar("Audio", "Output mode", &COutputMode::ms_nMode, [](){ DMAudio.RestartDevice(); },
+			1, 0, COutputMode::NUM_MODES-1, outputmodes);
+		DebugMenuEntrySetWrap(e, true);
+		DebugMenuAddVarBool8("Audio", "Reverb", &FrontEndMenuManager.m_PrefsDMA,
+			[](){ DMAudio.SetDynamicAcousticModelingStatus(FrontEndMenuManager.m_PrefsDMA); });
+		DebugMenuAddVarBool8("Audio", "EAX reverb", &COutputMode::ms_bEaxReverb, [](){ SampleManager.UpdateReverbType(); });
+		DebugMenuAddCmd("Audio", "Restart audio device", [](){ DMAudio.RestartDevice(); });
+#endif
 
 		CTweakVars::AddDBG("Debug");
 	}

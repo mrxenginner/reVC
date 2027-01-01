@@ -17,6 +17,9 @@ public:
 	// For windows with a procedure that isn't ours
 	static void HookWindow(HWND window);
 
+	// Of the monitor with the window, 1.0 is 100%
+	static float GetDpiScale(void);
+
 	// Size of the whole window on that monitor, for a client area in real pixels
 	static void AdjustWindowRect(RECT *rect, DWORD style, const RECT *monitorRect);
 	// We have already the right size when we move the window to another monitor
