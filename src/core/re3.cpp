@@ -672,7 +672,11 @@ bool LoadINISettings()
 	ReadIniIfExists("Audio", "DynamicAcoustics", &FrontEndMenuManager.m_PrefsDMA, 0, 1);
 #ifdef AUDIO_OUTPUT_MODES
 	ReadIniIfExists("Audio", "OutputMode", &COutputMode::ms_nMode, 0, COutputMode::NUM_MODES - 1);
-	ReadIniIfExists("Audio", "EAXReverb", &COutputMode::ms_bEaxReverb);
+	// EAX and EAX3 were providers before
+	if (!ReadIniIfExists("Audio", "EAXReverb", &COutputMode::ms_bEaxReverb) && FrontEndMenuManager.m_nPrefsAudio3DProviderIndex == 2)
+		COutputMode::ms_bEaxReverb = true;
+	if (FrontEndMenuManager.m_nPrefsAudio3DProviderIndex > 0)
+		FrontEndMenuManager.m_nPrefsAudio3DProviderIndex = 0;
 #endif
 	ReadIniClamped("Display", "Brightness", &FrontEndMenuManager.m_PrefsBrightness, 0, 512);
 	ReadIniClamped("Display", "DrawDistance", &FrontEndMenuManager.m_PrefsLOD, 0.5f, 10.0f);

@@ -183,7 +183,11 @@ add_providers()
 	{
 		static char names[][20] = { "OPENAL SOFT", "OPENAL SOFT EAX", "OPENAL SOFT EAX3" };
 		bool fx = alGetEnumValue("AL_EFFECT_EAXREVERB") != 0;
+#ifdef AUDIO_OUTPUT_MODES
+		int n = 1; // the kind of reverb is a setting of its own
+#else
 		int n = fx ? ARRAY_SIZE(names) : 1;
+#endif
 		for ( int i = 0; i < n; i++ )
 		{
 			providers[i].id = NULL;
@@ -224,6 +228,7 @@ add_providers()
 				|| pDeviceList->IsExtensionSupported(i, ADEXT_EAX5) )
 			{ 
 				providers[n - 1].bSupportsFx = true;
+#ifndef AUDIO_OUTPUT_MODES // the kind of reverb is a setting of its own there
 				if ( n < MAXPROVIDERS )
 				{ 
 					providers[n].id = pDeviceList->GetDeviceName(i);
@@ -243,6 +248,7 @@ add_providers()
 					SampleManager.Set3DProviderName(n, providers[n].name);
 					n++;
 				}
+#endif
 			}
 		}
 		SampleManager.SetNum3DProvidersAvailable(n);
