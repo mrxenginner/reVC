@@ -567,6 +567,7 @@ project "reVC"
 		includedirs { "src/skel/win" }
 		buildoptions { "/Zc:sizedDealloc-" }
 		linkoptions "/SAFESEH:NO"
+		manifest "Off" -- win.rc has it
 		characterset ("MBCS")
 		targetextension ".exe"
 		if(_OPTIONS["no-full-paths"]) then

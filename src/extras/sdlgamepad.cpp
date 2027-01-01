@@ -8,6 +8,10 @@
 #include <SDL3/SDL_main.h>
 #include "FileMgr.h"
 #include "sdlgamepad.h"
+#ifdef WINDOWS_INTEGRATION
+#include <windows.h>
+#include "winplatform.h"
+#endif
 
 #define MAX_GAMEPADS 4
 #define RUMBLE_TIME 250 // ms, stops by itself if the game does
@@ -15,6 +19,9 @@
 static SDL_Gamepad *aGamepads[MAX_GAMEPADS]; // in order of players, without gaps
 static int32 numGamepads;
 static bool initialised;
+#ifdef WINDOWS_INTEGRATION
+static bool inForeground = true;
+#endif
 static char preferredName[128];
 
 static void
@@ -136,6 +143,10 @@ CSdlGamepad::Update(void)
 	if (!initialised)
 		return;
 
+#ifdef WINDOWS_INTEGRATION
+	inForeground = CWinPlatform::IsInForeground();
+#endif
+
 	SDL_Event event;
 	while (SDL_PollEvent(&event)) {
 		if (event.type == SDL_EVENT_GAMEPAD_ADDED)
@@ -156,6 +167,14 @@ CSdlGamepad::GetState(int32 player, SdlGamepadState &state)
 {
 	if (player < 0 || player >= numGamepads)
 		return false;
+
+#ifdef WINDOWS_INTEGRATION
+	// Somebody uses it for the Game Bar or another program
+	if (!inForeground) {
+		memset(&state, 0, sizeof(state));
+		return true;
+	}
+#endif
 
 	SDL_Gamepad *gamepad = aGamepads[player];
 	#define BUTTON(b) SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_##b)

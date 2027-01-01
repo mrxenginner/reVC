@@ -53,6 +53,9 @@ long _dwOperatingSystemVersion;
 #include "Font.h"
 #include "MemoryMgr.h"
 #include "sdlgamepad.h"
+#ifdef WINDOWS_INTEGRATION
+#include "winplatform.h"
+#endif
 
 // This is defined on project-level, via premake5 or cmake
 #ifdef GET_KEYBOARD_INPUT_FROM_X11
@@ -1219,6 +1222,11 @@ void psPostRWinit(void)
 	RwVideoMode vm;
 	RwEngineGetVideoModeInfo(&vm, GcurSelVM);
 
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::HookWindow(glfwGetWin32Window(PSGLOBAL(window)));
+	CWinPlatform::AttachWindow(glfwGetWin32Window(PSGLOBAL(window)));
+#endif
+
 	glfwSetFramebufferSizeCallback(PSGLOBAL(window), resizeCB);
 #ifndef IGNORE_MOUSE_KEYBOARD
 #ifndef GET_KEYBOARD_INPUT_FROM_X11
@@ -2051,6 +2059,9 @@ WinMain(HINSTANCE instance,
 	RwInt32 argc;
 	RwChar** argv;
 	SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, nil, SPIF_SENDCHANGE);
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::Initialise();
+#endif
 
 #ifndef MASTER
 	if (strstr(cmdLine, "-console"))
@@ -2180,8 +2191,10 @@ main(int argc, char *argv[])
 		RsEventHandler(rsCAMERASIZE, &r);
 	}
 #ifdef _WIN32
+#ifndef WINDOWS_INTEGRATION
 	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, FALSE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, FALSE, nil, SPIF_SENDCHANGE);
+#endif
 	
 
 	STICKYKEYS SavedStickyKeys;
@@ -2291,6 +2304,9 @@ main(int argc, char *argv[])
 #endif
 		{
 			glfwPollEvents();
+#ifdef WINDOWS_INTEGRATION
+			CWinPlatform::UpdateKeepAwake(gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_bMenuActive && WindowFocused);
+#endif
 #ifdef GET_KEYBOARD_INPUT_FROM_X11
 			checkKeyPresses();
 #endif
@@ -2638,8 +2654,12 @@ main(int argc, char *argv[])
 	free(argv);
 	
 	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &SavedStickyKeys, SPIF_SENDCHANGE);
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::UpdateKeepAwake(false);
+#else
 	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, TRUE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, TRUE, nil, SPIF_SENDCHANGE);
+#endif
 	SetErrorMode(0);
 #endif
 

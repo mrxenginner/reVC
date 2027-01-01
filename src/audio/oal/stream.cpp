@@ -33,6 +33,9 @@
 
 std::thread	gAudioThread;
 std::mutex gAudioThreadQueueMutex;
+#ifdef AUDIO_DEVICE_RECOVERY
+std::mutex gAudioThreadMutex; // locked before mutex of the stream
+#endif
 std::condition_variable gAudioThreadCv;
 bool gAudioThreadTerm = false;
 std::queue<CStream*> gStreamsToProcess; // values are not unique, we will handle that ourself
@@ -870,7 +873,7 @@ public:
 
 		// find a line of our sample within our block
 		uint32 remainingSamples = samples - block * NUM_VAG_SAMPLES_IN_BLOCK;
-		uint32 newLine = remainingSamples / VAG_SAMPLES_IN_LINE / VAG_LINE_SIZE;
+		uint32 newLine = remainingSamples / VAG_SAMPLES_IN_LINE;
 
 		if (m_CurrentBlock != block || m_LineInBlock != newLine)
 		{
@@ -1129,6 +1132,9 @@ void audioFileOpsThread()
 				continue;
 		}
 
+#ifdef AUDIO_DEVICE_RECOVERY
+		std::lock_guard<std::mutex> threadLock(gAudioThreadMutex);
+#endif
 		std::unique_lock<std::mutex> lock(stream->m_mutex);
 
 		std::pair<ALuint, ALuint> buffers, *lastBufAddr;
@@ -1193,6 +1199,13 @@ void audioFileOpsThread()
 }
 #endif
 
+#ifdef AUDIO_DEVICE_RECOVERY
+std::mutex &CStream::GetThreadMutex()
+{
+	return gAudioThreadMutex;
+}
+#endif
+
 void CStream::Initialise()
 {
 #ifdef AUDIO_OAL_USE_MPG123
@@ -1234,6 +1247,10 @@ CStream::CStream(ALuint *sources, ALuint (&buffers)[NUM_STREAMBUFFERS]) :
 	m_nVolume(0),
 	m_nPan(0),
 	m_nPosBeforeReset(0),
+#ifdef AUDIO_DEVICE_RECOVERY
+	m_nLastPos(0),
+	m_bActiveBeforeReset(false),
+#endif
 	m_nLoopCount(1)
 	
 {
@@ -1256,6 +1273,9 @@ bool CStream::Open(const char* filename, uint32 overrideSampleRate)
 	m_nVolume = 0;
 	m_nPan = 0;
 	m_nPosBeforeReset = 0;
+#ifdef AUDIO_DEVICE_RECOVERY
+	m_nLastPos = 0;
+#endif
 	m_nLoopCount = 1;
 
 // Be case-insensitive on linux (from https://github.com/OneSadCookie/fcaseopen/)
@@ -1467,6 +1487,9 @@ void CStream::SetPan(uint8 nPan)
 void CStream::SetPosMS(uint32 nPos)
 {
 	if ( !IsOpened() ) return;
+#ifdef AUDIO_DEVICE_RECOVERY
+	m_nLastPos = nPos;
+#endif
 	
 #ifdef MULTITHREADED_AUDIO
 	std::lock_guard<std::mutex> lock(m_mutex);
@@ -1788,6 +1811,30 @@ void CStream::Update()
 	}
 }
 
+#ifdef AUDIO_DEVICE_RECOVERY
+void CStream::UpdateLastPos()
+{
+	if ( !IsOpened() || !m_bActive || m_bReset || m_bPaused )
+		return;
+
+	// Nothing was decoded since the last seek
+	if ( m_bDoSeek )
+	{
+		m_nLastPos = m_SeekPos;
+		return;
+	}
+
+	ALint sourceState;
+	alGetSourcei(m_pAlSources[0], AL_SOURCE_STATE, &sourceState);
+	if ( sourceState != AL_PLAYING && sourceState != AL_PAUSED )
+		return;
+
+	// It can be below 0 in the first second
+	int32 pos = (int32)GetPosMS();
+	m_nLastPos = Max(pos, 0);
+}
+#endif
+
 void CStream::ProviderInit()
 {
 	if ( m_bReset )
@@ -1798,6 +1845,9 @@ void CStream::ProviderInit()
 			SetVolume(m_nVolume);
 			SetLoopCount(m_nLoopCount);
 			SetPosMS(m_nPosBeforeReset);
+#ifdef AUDIO_DEVICE_RECOVERY
+			m_bActive = m_bActiveBeforeReset; // Stop() has cleared it
+#endif
 #ifdef MULTITHREADED_AUDIO
 			std::unique_lock<std::mutex> lock(m_mutex);
 #endif
@@ -1818,7 +1868,7 @@ void CStream::ProviderInit()
 	}
 }
 
-void CStream::ProviderTerm()
+void CStream::ProviderTerm(bool sourcesAreAlive)
 {
 #ifdef MULTITHREADED_AUDIO
 	std::lock_guard<std::mutex> lock(m_mutex);
@@ -1827,8 +1877,15 @@ void CStream::ProviderTerm()
 	std::queue<std::pair<ALuint, ALuint>>().swap(m_fillBuffers);
 	tsQueue<std::pair<ALuint, ALuint>>().swapNts(m_queueBuffers); // stream mutex is already acquired, thus Nts variant
 #endif
-	m_bReset = true;
+#ifdef AUDIO_DEVICE_RECOVERY
+	if (sourcesAreAlive)
+		UpdateLastPos();
+	m_nPosBeforeReset = m_nLastPos;
+	m_bActiveBeforeReset = m_bActive;
+#else
 	m_nPosBeforeReset = GetPosMS();
+#endif
+	m_bReset = true;
 
 	Stop();
 	ClearBuffers();

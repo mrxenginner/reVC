@@ -560,6 +560,24 @@ void ButtonIconsAfterChange(int8 before, int8 after) {
 #endif
 #endif
 
+#ifdef AUDIO_DEVICE_RECOVERY
+wchar* RestartAudioDraw(bool *disabled, bool userHovering) {
+	static wchar text[32];
+	const char *state = DMAudio.IsDeviceRestarting() ? "RESTARTING..." : DMAudio.IsDeviceMissing() ? "NO DEVICE" : "WORKING";
+	AsciiToUnicode(state, text);
+	return text;
+}
+
+void RestartAudioButtonPress(int8 action) {
+	if (action == FEOPTION_ACTION_SELECT)
+		DMAudio.RestartDevice();
+}
+
+	#define RESTART_AUDIO_BUTTON MENUACTION_CFO_DYNAMIC, "FEA_RAD", { new CCFODynamic(nil, nil, nil, RestartAudioDraw, RestartAudioButtonPress) }, 0, 0, MENUALIGN_LEFT,
+#else
+	#define RESTART_AUDIO_BUTTON
+#endif
+
 #ifdef TABBED_SETTINGS_MENU
 wchar* SettingsApplyDraw(bool *disabled, bool userHovering) {
 	if (!CSettingsMenu::HasPendingChanges())
@@ -586,6 +604,12 @@ void SettingsRevertButtonPress(int8 action) {
 
 	// Rows start below the tab bar, and 11 of them fit above the buttons
 	#define SETTINGS_LAYOUT new CCustomScreenLayout({40, 86, 23, true, true})
+#ifdef AUDIO_DEVICE_RECOVERY
+	// 8 rows above the radio stations
+	#define SOUND_LAYOUT new CCustomScreenLayout({40, 82, 21, true, true})
+#else
+	#define SOUND_LAYOUT SETTINGS_LAYOUT
+#endif
 #ifdef EXTRA_SETTINGS
 	// 14 rows
 	#define GRAPHICS_LAYOUT new CCustomScreenLayout({40, 82, 18, true, true})
@@ -629,7 +653,7 @@ CMenuScreenCustom aScreens[] = {
 
 	// MENUPAGE_SOUND_SETTINGS = 3
 #ifdef TABBED_SETTINGS_MENU
-	{ "FET_SET", MENUPAGE_OPTIONS, SETTINGS_LAYOUT, nil,
+	{ "FET_SET", MENUPAGE_OPTIONS, SOUND_LAYOUT, nil,
 		MENUACTION_MUSICVOLUME,		"FEA_MUS", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 0, 0, MENUALIGN_LEFT,
 		MENUACTION_SFXVOLUME,		"FEA_SFX", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 0, 0, MENUALIGN_LEFT,
 		MENUACTION_MP3VOLUMEBOOST,	"FEA_MPB", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 0, 0, MENUALIGN_LEFT,
@@ -638,6 +662,7 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_SPEAKERCONF,		"FEA_SPK", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 0, 0, MENUALIGN_LEFT,
 #endif
 		MENUACTION_DYNAMICACOUSTIC,	"FET_DAM", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 0, 0, MENUALIGN_LEFT,
+		RESTART_AUDIO_BUTTON
 		MENUACTION_RADIO,			"FEA_RSS", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 0, 0, MENUALIGN_LEFT,
 		SETTINGS_FOOTER(MENUPAGE_SOUND_SETTINGS)
 	},
@@ -651,6 +676,7 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_SPEAKERCONF,		"FEA_SPK", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 0, 0, MENUALIGN_LEFT,
 #endif
 		MENUACTION_DYNAMICACOUSTIC,	"FET_DAM", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 0, 0, MENUALIGN_LEFT,
+		RESTART_AUDIO_BUTTON
 		MENUACTION_RADIO,			"FEA_RSS", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 0, 0, MENUALIGN_LEFT,
 #ifdef EXTERNAL_3D_SOUND
 		MENUACTION_RESTOREDEF,		"FET_DEF", {nil, SAVESLOT_NONE, MENUPAGE_SOUND_SETTINGS}, 320, 367, MENUALIGN_CENTER,

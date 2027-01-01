@@ -220,6 +220,7 @@ static SettingsText aModernTexts[] = {
 	{ "FEA_SFX", "EFFECTS VOLUME" },
 	{ "FEA_3DH", "AUDIO DEVICE" },
 	{ "FEA_SPK", "SPEAKER SETUP" },
+	{ "FEA_RAD", "RESTART AUDIO DEVICE" },
 	{ "FET_DAM", "ENVIRONMENTAL REVERB" },
 	{ "FED_HUD", "HUD" },
 	{ "FED_RDR", "MINIMAP" },
@@ -369,6 +370,7 @@ static const SettingsDescription aDescriptions[] = {
 #endif
 	{ "FET_DAM", SETTING_LIVE, COST_NONE, COST_LOW, COST_NONE, "Adds echo that fits the place you are in." },
 	{ "FEA_RSS", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "The station that plays in this menu." },
+	{ "FEA_RAD", SETTING_NOTAG, 0, 0, 0, "Press it if the sound is gone or plays on the wrong device." },
 	// Accessibility
 	{ "FED_SUB", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows speech as text." },
 	{ "FED_HUD", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Shows health, money, weapon and time." },

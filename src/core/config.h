@@ -356,6 +356,9 @@ enum Config {
 #if defined XINPUT || defined SDL3_GAMEPAD || (defined RW_GL3 && !defined LIBRW_SDL2 && !defined LIBRW_SDL3 && !defined GTA_HANDHELD)
 #define DETECT_JOYSTICK_MENU // Then we'll expect user to enter Controller->Detect joysticks if his joystick isn't detected at the start.
 #endif
+#ifdef _WIN32
+#define WINDOWS_INTEGRATION // DPI per monitor, sleep and screen off, fast graphics card of laptops, no input while another window is active. see winplatform.h
+#endif
 #define DETECT_PAD_INPUT_SWITCH // Adds automatic switch of pad related stuff between controller and kb/m
 #define KANGAROO_CHEAT
 #define RESTORE_ALLCARSHELI_CHEAT
@@ -487,6 +490,9 @@ static_assert(false, "SUPPORT_XBOX_SCRIPT and SUPPORT_MOBILE_SCRIPT are mutually
 #define ATTACH_RELEASING_SOUNDS_TO_ENTITIES // sounds would follow ped and vehicles coordinates if not being queued otherwise
 #define USE_TIME_SCALE_FOR_AUDIO // slow down/speed up sounds according to the speed of the game
 #define MULTITHREADED_AUDIO // for streams. requires C++11 or later
+#if defined(AUDIO_OAL) && !defined(GTA_HANDHELD)
+#define AUDIO_DEVICE_RECOVERY // sound moves to the new output device if it's changed, unplugged or gone after sleep. needs MULTITHREADED_AUDIO
+#endif
 
 #ifdef AUDIO_OPUS
 #define AUDIO_OAL_USE_OPUS // enable support of opus files

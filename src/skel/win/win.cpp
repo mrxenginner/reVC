@@ -76,7 +76,11 @@ static void _InputClearRawMouse(void);
 
 /* Class name for the MS Window's window class. */
 
+#ifdef WINDOWS_INTEGRATION
+static const RwChar *AppClassName = RWSTRING("reVC");
+#else
 static const RwChar *AppClassName = RWSTRING("Grand theft auto 3");
+#endif
 
 static psGlobalType PsGlobal;
 
@@ -105,6 +109,7 @@ static psGlobalType PsGlobal;
 #include "AnimViewer.h"
 #include "MemoryMgr.h"
 #include "sdlgamepad.h"
+#include "winplatform.h"
 
 #ifdef PS2_MENU
 #include "MemoryCard.h"
@@ -322,6 +327,10 @@ psMouseSetPos(RwV2d *pos)
 
 	ClientToScreen(PSGLOBAL(window), &point);
 
+#ifdef WINDOWS_INTEGRATION
+	// Don't hold the cursor while another window is used
+	if ( GetForegroundWindow() == PSGLOBAL(window) )
+#endif
 	SetCursorPos(point.x, point.y);
 	
 	PSGLOBAL(lastMousePos.x) = (RwInt32)pos->x;
@@ -1046,16 +1055,31 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 	POINTS points;
 	static BOOL noMemory = FALSE;
 
+#ifdef WINDOWS_INTEGRATION
+	LRESULT result;
+	if ( CWinPlatform::HandleMessage(window, message, wParam, lParam, result) )
+		return result;
+#endif
 	
 	switch( message )
 	{
 		case WM_SETCURSOR:
 		{
+#ifdef WINDOWS_INTEGRATION
+			// Title bar and borders need one. They aren't visible in full screen
+			if ( LOWORD(lParam) != HTCLIENT )
+				break;
+
+			SetCursor(nil);
+
+			return TRUE;
+#else
 			ShowCursor(FALSE);
 			
 			SetCursor(nil);
 			
 			break; // is this correct ?
+#endif
 		}
 		
 		case WM_SIZE:
@@ -1404,6 +1428,16 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 		case WM_SETFOCUS:
 #endif
 		{
+#ifdef WINDOWS_INTEGRATION
+			// Keys and buttons are released somewhere else, and nobody will tell us
+			if ( GetCapture() == window )
+				ReleaseCapture();
+#ifdef RAW_MOUSE_INPUT
+			_InputClearRawMouse();
+#endif
+			CPad::GetPad(0)->Clear(false);
+			CPad::GetPad(1)->Clear(false);
+#endif
 			CGame::InitAfterFocusLoss();
 			break;
 		}
@@ -1742,7 +1776,9 @@ psSelectDevice()
 		rect.left = rect.top = 0;
 		rect.right = FrontEndMenuManager.m_nPrefsWidth;
 		rect.bottom = FrontEndMenuManager.m_nPrefsHeight;
+#if !defined WINDOWS_INTEGRATION || !defined DISPLAY_OPTIONS
 		AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
+#endif
 
 		// center it
 #ifdef DISPLAY_OPTIONS
@@ -1751,6 +1787,11 @@ psSelectDevice()
 		int32 monitorWidth = GetSystemMetrics(SM_CXSCREEN);
 		int32 monitorHeight = GetSystemMetrics(SM_CYSCREEN);
 		CDisplayOptions::GetMonitorRect(GcurSel, monitorX, monitorY, monitorWidth, monitorHeight);
+#ifdef WINDOWS_INTEGRATION
+		RECT monitorRect = { monitorX, monitorY, monitorX + monitorWidth, monitorY + monitorHeight };
+		CWinPlatform::AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, &monitorRect);
+		CWinPlatform::SetMovingWindow(true);
+#endif
 		int spaceX = monitorX*2 + monitorWidth - (rect.right-rect.left);
 		int spaceY = monitorY*2 + monitorHeight - (rect.bottom-rect.top);
 
@@ -1769,6 +1810,9 @@ psSelectDevice()
 			(rect.bottom - rect.top), 0);
 #ifdef DISPLAY_OPTIONS
 		}
+#ifdef WINDOWS_INTEGRATION
+		CWinPlatform::SetMovingWindow(false);
+#endif
 #endif
 
 		// Have to get actual size because the window perhaps didn't fit
@@ -2162,7 +2206,9 @@ WinMain(HINSTANCE instance,
 	RwChar **argv;
 	SystemParametersInfo(SPI_SETFOREGROUNDLOCKTIMEOUT, 0, nil, SPIF_SENDCHANGE);
 
-#ifdef RW_D3D11
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::Initialise();
+#elif defined RW_D3D11
 	// Otherwise Windows scales the picture if the desktop isn't at 100%,
 	// and our buffers could never be shown directly
 	SetProcessDPIAware();
@@ -2230,6 +2276,9 @@ WinMain(HINSTANCE instance,
 	}
 
 	PSGLOBAL(instance) = instance;
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::AttachWindow(PSGLOBAL(window));
+#endif
 	
 	ControlsManager.MakeControllerActionsBlank();
 	ControlsManager.InitDefaultControlConfiguration();
@@ -2294,9 +2343,11 @@ WinMain(HINSTANCE instance,
 		RsEventHandler(rsCAMERASIZE, &r);
 	}
 	
+#ifndef WINDOWS_INTEGRATION // these change the settings of the user, and stay if the game crashes. see UpdateKeepAwake
 	SystemParametersInfo(SPI_SETSCREENSAVEACTIVE, FALSE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, FALSE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, FALSE, nil, SPIF_SENDCHANGE);
+#endif
 	
 
 	STICKYKEYS SavedStickyKeys;
@@ -2410,6 +2461,9 @@ WinMain(HINSTANCE instance,
 		while( !RsGlobal.quit && !FrontEndMenuManager.m_bWantToRestart )
 #endif
 		{
+#ifdef WINDOWS_INTEGRATION
+			CWinPlatform::UpdateKeepAwake(gGameState == GS_PLAYING_GAME && !FrontEndMenuManager.m_bMenuActive && GetForegroundWindow() == PSGLOBAL(window));
+#endif
 			if( PeekMessage(&message, nil, 0U, 0U, PM_REMOVE|PM_NOYIELD) )
 			{
 				if( message.message == WM_QUIT )
@@ -2773,6 +2827,9 @@ WinMain(HINSTANCE instance,
 	/*
 	 * Kill the window...
 	 */
+#ifdef WINDOWS_INTEGRATION
+	CWinPlatform::DetachWindow();
+#endif
 	DestroyWindow(PSGLOBAL(window));
 
 	/*
@@ -2788,9 +2845,11 @@ WinMain(HINSTANCE instance,
 	ShowCursor(TRUE);
 	
 	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &SavedStickyKeys, SPIF_SENDCHANGE);
+#ifndef WINDOWS_INTEGRATION
 	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, TRUE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETLOWPOWERACTIVE, TRUE, nil, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETSCREENSAVEACTIVE, TRUE, nil, SPIF_SENDCHANGE);
+#endif
 
 	SetErrorMode(0);
 

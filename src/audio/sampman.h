@@ -266,6 +266,12 @@ public:
 #ifndef AUDIO_MSS
 	void  Service(void);
 #endif
+#ifdef AUDIO_DEVICE_RECOVERY
+	void  UpdateDevice(void);	// before anything looks if a sound is still playing
+	void  RestartDevice(void);
+	bool8 IsDeviceRestarting(void);
+	bool8 IsDeviceMissing(void);
+#endif
 	bool8 InitialiseSampleBanks(void);
 
 	uint8 GetMusicVolume() const { return m_nMusicVolume;  }

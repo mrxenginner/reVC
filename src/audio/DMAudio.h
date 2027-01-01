@@ -23,6 +23,11 @@ public:
 	void Initialise(void);
 	void Terminate(void);
 	void Service(void);
+#ifdef AUDIO_DEVICE_RECOVERY
+	void RestartDevice(void);	// doesn't wait for it
+	bool8 IsDeviceRestarting(void);
+	bool8 IsDeviceMissing(void);
+#endif
 	
 	int32 CreateEntity(eAudioType type, void *UID);
 	void DestroyEntity(int32 audioEntity);

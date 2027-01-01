@@ -124,6 +124,9 @@ cAudioManager::Service()
 		m_bTimerJustReset = FALSE;
 	}
 	if (m_bIsInitialised) {
+#ifdef AUDIO_DEVICE_RECOVERY
+		SampleManager.UpdateDevice();
+#endif
 		m_bWasPaused = m_bIsPaused;
 		m_bIsPaused = CTimer::GetIsUserPaused();
 #ifdef AUDIO_REFLECTIONS

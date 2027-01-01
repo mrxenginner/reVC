@@ -32,6 +32,11 @@ target_link_libraries(${EXECUTABLE} PRIVATE
     Threads::Threads
 )
 
+# win.rc has it
+if(MSVC)
+    target_link_options(${EXECUTABLE} PRIVATE "/MANIFEST:NO")
+endif()
+
 if(ANDROID)
     target_link_libraries(${EXECUTABLE} PRIVATE
             log
