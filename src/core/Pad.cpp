@@ -1099,8 +1099,12 @@ CControllerState CPad::ReconcileTwoControllersInput(CControllerState const &Stat
 	_RECONCILE_BUTTON(DPadDown);
 	_RECONCILE_BUTTON(DPadLeft);
 	_RECONCILE_BUTTON(DPadRight);
-	_FIX_RECON_DIR(DPadUp, DPadDown, LeftStickY);
-	_FIX_RECON_DIR(DPadLeft, DPadRight, LeftStickX);
+	// The d-pad isn't for moving in Setup 5, so it doesn't stop the left stick there
+	if ( !IsUsingGTAIVSetup() )
+	{
+		_FIX_RECON_DIR(DPadUp, DPadDown, LeftStickY);
+		_FIX_RECON_DIR(DPadLeft, DPadRight, LeftStickX);
+	}
 
 	return ReconState;
 
