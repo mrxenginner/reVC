@@ -968,13 +968,13 @@ CBoat::PreRender(void)
 #ifdef FREE_CAM
 			if(!CCamera::IsFreeCam() || (CCamera::IsFreeCam() && !CPad::IsAffectedByController))
 #endif
-			steeringUpDown += ((Abs(CPad::GetPad(0)->GetCarGunUpDown()) > 1.0f ? (-CPad::GetPad(0)->GetCarGunUpDown()/128.0f) : (-CPad::GetPad(0)->GetSteeringUpDown()/128.0f)) - steeringUpDown) * Min(1.f, CTimer::GetTimeStep()/5.f);
+			steeringUpDown += ((Abs(CPad::GetPad(0)->GetCarGunUpDown()) > 1.0f ? (-CPad::GetPad(0)->GetCarGunUpDown()/128.0f) : (-CPad::GetPad(0)->GetPitchUpDown()/128.0f)) - steeringUpDown) * Min(1.f, CTimer::GetTimeStep()/5.f);
 #ifdef FREE_CAM
 			else
-				steeringUpDown = -CPad::GetPad(0)->GetSteeringUpDown()/128.0f;
+				steeringUpDown = -CPad::GetPad(0)->GetPitchUpDown()/128.0f;
 #endif
 #else
-			float steeringUpDown = -CPad::GetPad(0)->GetSteeringUpDown()/128.0f;
+			float steeringUpDown = -CPad::GetPad(0)->GetPitchUpDown()/128.0f;
 #endif
 			if(m_aBoatNodes[BOAT_REARFLAP_LEFT]){
 				matrix.Attach(RwFrameGetMatrix(m_aBoatNodes[BOAT_REARFLAP_LEFT]));

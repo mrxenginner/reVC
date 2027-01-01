@@ -322,6 +322,14 @@ public:
 	static char *EditString(char *pStr, int32 nSize);
 	static int32 *EditCodesForControls(int32 *pRsKeys, int32 nSize);
 	uint32 InputHowLongAgo(void);
+#ifdef PAD_SETTINGS
+	// Everything analog from a controller goes through these, with the values that the controller has. See padsettings.h
+	void ApplySticks(float leftX, float leftY, float rightX, float rightY);	// -1.0 - 1.0, positive is right/down
+	void ApplyTriggers(float left, float right);	// 0.0 - 1.0
+	static float GetTriggerForGame(float value);
+	static bool ApplyTriggerButton(int32 pad, int32 trigger, float value);	// for builds that only know if they are down
+#endif
+	int16 GetPitchUpDown(void);
 	void SetDrunkInputDelay(int32 delay) { DrunkDrivingBufferUsed = delay; }
 
 #ifdef XINPUT

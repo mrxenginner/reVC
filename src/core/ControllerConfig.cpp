@@ -15,6 +15,7 @@
 #include "World.h"
 #include "ModelIndices.h"
 #include "Camera.h"
+#include "padsettings.h"
 #include "GenericGameStorage.h"
 
 #ifdef GTA_PC_CONTROLS
@@ -30,8 +31,13 @@ CControllerConfigManager::CControllerConfigManager()
     m_lStickSensY = 1.0f;
     m_rStickSensX = 1.0f;
     m_rStickSensY = 1.0f;
+#ifdef PAD_SETTINGS
+    m_lStickDeadzone = STICK_INNER_DEFAULT;
+    m_rStickDeadzone = STICK_INNER_DEFAULT;
+#else
     m_lStickDeadzone = 0.3f;
     m_rStickDeadzone = 0.3f;
+#endif
 
 	MakeControllerActionsBlank();
 	InitDefaultControlConfiguration();
@@ -2729,7 +2735,7 @@ int32 CControllerConfigManager::GetNumOfSettingsForAction(e_ControllerAction act
 	     SELECT, /* CAMERA_CHANGE_VIEW_ALL_SITUATIONS */                                                                                                       \
 	     Q,      /* PED_JUMPING */                                                                                                                             \
 	     X,      /* PED_SPRINT */                                                                                                                              \
-	     R3,     /* PED_LOOKBEHIND */                                                                                                                          \
+	     L1 "+" R1, /* PED_LOOKBEHIND */                                                                                                                       \
 	     L3,     /* PED_DUCK */                                                                                                                                \
 	     L1,     /* PED_ANSWER_PHONE */                                                                                                                        \
 	     VFB(O)  /* VEHICLE_FIREWEAPON */                                                                                                                      \
@@ -2743,7 +2749,7 @@ int32 CControllerConfigManager::GetNumOfSettingsForAction(e_ControllerAction act
 	     nil,    /* PED_1RST_PERSON_LOOK_RIGHT */                                                                                                              \
 	     L1,     /* VEHICLE_LOOKLEFT */                                                                                                                        \
 	     R1,     /* VEHICLE_LOOKRIGHT */                                                                                                                       \
-	     L2 "+" R2, /* VEHICLE_LOOKBEHIND */                                                                                                                   \
+	     L1 "+" R1, /* VEHICLE_LOOKBEHIND */                                                                                                                   \
 	     RSL,    /* VEHICLE_TURRETLEFT */                                                                                                                      \
 	     RSR,    /* VEHICLE_TURRETRIGHT */                                                                                                                     \
 	     RSU,    /* VEHICLE_TURRETUP */                                                                                                                        \
@@ -2842,6 +2848,20 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 		const char* (*Buttons)[MAX_CONTROLLERACTIONS];
 
 #ifdef BUTTON_ICONS
+	#if defined(PAD_SETTINGS) && defined(GAMEPAD_MENU)
+		switch (CPadSettings::GetPrompts())
+		{
+		case CPadSettings::PROMPTS_PLAYSTATION:
+			Buttons = CFont::ButtonsSlot != -1 ? PlayStationButtons : PlayStationButtons_noIcons;
+			break;
+		case CPadSettings::PROMPTS_NINTENDO:
+			Buttons = CFont::ButtonsSlot != -1 ? NintendoSwitchButtons : NintendoSwitchButtons_noIcons;
+			break;
+		default:
+			Buttons = CFont::ButtonsSlot != -1 ? XboxButtons : XboxButtons_noIcons;
+			break;
+		}
+	#else
 	#ifdef GAMEPAD_MENU
 		switch (FrontEndMenuManager.m_PrefsControllerType)
 		{
@@ -2859,6 +2879,7 @@ void CControllerConfigManager::GetWideStringOfCommandKeys(uint16 action, wchar *
 	#ifdef GAMEPAD_MENU
 			break;
 		}
+	#endif
 	#endif
 #else
 		switch (FrontEndMenuManager.m_PrefsControllerType)

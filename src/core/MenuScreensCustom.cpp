@@ -12,6 +12,7 @@
 #include "crossplatform.h"
 #include "sdlgamepad.h"
 #include "Renderer.h"
+#include "Timer.h"
 #include "Frontend.h"
 #include "Font.h"
 #include "Camera.h"
@@ -35,6 +36,7 @@
 #include "Population.h"
 #include "settingsmenu.h"
 #include "extrasettings.h"
+#include "padsettings.h"
 #include "sacontrols.h"
 #include "displayoptions.h"
 #include "hdr.h"
@@ -149,6 +151,17 @@
 	#define DEADZONE_SLIDERS
 #endif
 
+#ifdef PAD_SETTINGS
+	// On pages of their own
+	#undef DEADZONE_SLIDERS
+	#define DEADZONE_SLIDERS
+	#define PAD_SELECT(name, value, save, texts) MENUACTION_CFO_SELECT, name, { new CCFOSelect((int8*)value, "Controller", save, texts, ARRAY_SIZE(texts), false) }, 0, 0, MENUALIGN_LEFT,
+	#define PAD_SLIDER(name, value, save, min, max) MENUACTION_CFO_SLIDER, name, { new CCFOSlider(value, "Controller", save, min, max) }, 0, 0, MENUALIGN_LEFT,
+	#define AIM_SENS_SELECTORS \
+		MENUACTION_CFO_SLIDER, "FPD_ASN", { new CCFOSlider(&CPadSettings::ms_fAimSens, "Aiming", "ADSSensitivityScale", AIM_SENS_MIN, AIM_SENS_MAX) }, 0, 0, MENUALIGN_LEFT, \
+		MENUACTION_CFO_SELECT, "FPD_ASM", { new CCFOSelect((int8*)&CPadSettings::ms_bAimSensMouse, "Aiming", "ADSSensitivityMouse", off_on, 2, false) }, 0, 0, MENUALIGN_LEFT,
+#endif
+
 #if defined(EXTRA_SETTINGS) && defined(ANISOTROPIC_FILTERING)
 	#define TEXTUREFILTERING_SELECTOR MENUACTION_CFO_SELECT, "FEM_AFL", { new CCFOSelect(&CExtraSettings::ms_nTextureFiltering, "Graphics", "TextureFiltering", textureFilterings, ARRAY_SIZE(textureFilterings), false, TextureFilteringAfterChange) }, 0, 0, MENUALIGN_LEFT,
 #else
@@ -195,6 +208,22 @@
 
 const char *filterNames[] = { "FEM_NON", "FEM_SIM", "FEM_NRM", "FEM_MOB" };
 const char *off_on[] = { "FEM_OFF", "FEM_ON" };
+#ifdef PAD_SETTINGS
+// same order as in CPadSettings
+const char *stickShapes[] = { "FPD_SH0", "FPD_SH1", "FPD_SH2" };
+const char *stickCurves[] = { "FPD_CU0", "FPD_CU1", "FPD_CU2" };
+#ifdef GAMEPAD_MENU
+const char *buttonPrompts[] = { "FPD_PR0", "FPD_PR1", "FPD_PR2", "FPD_PR3" };
+
+extern uint32 TimeToStopPadShaking;
+void VibrationAfterChange(float before, float after) {
+	if (FrontEndMenuManager.m_PrefsUseVibration) {
+		CPad::GetPad(0)->StartShake(350, 150);
+		TimeToStopPadShaking = CTimer::GetTimeInMillisecondsPauseMode() + 500;
+	}
+}
+#endif
+#endif
 #ifdef SA_CONTROLS
 const char *styleNames[] = { "FEC_SVC", "FEC_SSA" }; // same order as in CCamera
 #endif
@@ -909,7 +938,9 @@ CMenuScreenCustom aScreens[] = {
 #endif
 		CONTROL_STYLE_SELECTOR
 		MENUACTION_KEYBOARDCTRLS,"FEC_RED", {nil, SAVESLOT_NONE, MENUPAGE_KEYBOARD_CONTROLS}, 0, 0, MENUALIGN_LEFT,
-#ifdef GAMEPAD_MENU
+#ifdef PAD_SETTINGS
+		MENUACTION_CHANGEMENU,	"FPD_SET", {nil, SAVESLOT_NONE, MENUPAGE_PAD_SETUP}, 0, 0, MENUALIGN_LEFT,
+#elif defined(GAMEPAD_MENU)
 		MENUACTION_CHANGEMENU,	"FET_AGS", {nil, SAVESLOT_NONE, MENUPAGE_CONTROLLER_SETTINGS}, 0, 0, MENUALIGN_LEFT,
 #endif
 #ifdef DETECT_JOYSTICK_MENU
@@ -917,7 +948,9 @@ CMenuScreenCustom aScreens[] = {
 #endif
 		MENUACTION_CHANGEMENU,	"FEC_MOU", {nil, SAVESLOT_NONE, MENUPAGE_MOUSE_CONTROLS}, 0, 0, MENUALIGN_LEFT,
 		DEADZONE_SLIDERS
+#ifndef PAD_SETTINGS
 		BUTTONICONS_SELECTOR
+#endif
 		SETTINGS_FOOTER(MENUPAGE_CONTROLLER_PC)
 	},
 #else
@@ -983,7 +1016,7 @@ CMenuScreenCustom aScreens[] = {
 	{ "FEC_MOU", MENUPAGE_CONTROLLER_PC, nil, nil,
 		MENUACTION_MOUSESENS,	"FEC_MSH",	{nil, SAVESLOT_NONE, MENUPAGE_MOUSE_CONTROLS}, 40, 170, MENUALIGN_LEFT,
 		MENUACTION_INVVERT,		"FEC_IVV",	{nil, SAVESLOT_NONE, MENUPAGE_MOUSE_CONTROLS}, 0, 0, MENUALIGN_LEFT,
-#ifndef GAMEPAD_MENU
+#if !defined(GAMEPAD_MENU) && !defined(PAD_SETTINGS)
 	   INVERT_PAD_SELECTOR
 #endif
 		MENUACTION_MOUSESTEER,	"FET_MST",	{nil, SAVESLOT_NONE, MENUPAGE_MOUSE_CONTROLS}, 0, 0, MENUALIGN_LEFT,
@@ -1009,12 +1042,18 @@ CMenuScreenCustom aScreens[] = {
 #ifdef GTA_HANDHELD
 	{ "FET_AGS", MENUPAGE_OPTIONS, new CCustomScreenLayout({40, 78, 25, true, true}), nil,
 #else
+#ifdef PAD_SETTINGS
+	{ "FPD_LAY", MENUPAGE_PAD_SETUP, new CCustomScreenLayout({40, 78, 25, true, true}), nil,
+#else
 	{ "FET_AGS", MENUPAGE_CONTROLLER_PC, new CCustomScreenLayout({40, 78, 25, true, true}), nil,
+#endif
 #endif
 		MENUACTION_CTRLCONFIG,		"FEC_CCF", { nil, SAVESLOT_NONE, MENUPAGE_CONTROLLER_SETTINGS }, 40, 76, MENUALIGN_LEFT,
 		MENUACTION_CTRLDISPLAY,		"FEC_CDP", { nil, SAVESLOT_NONE, MENUPAGE_CONTROLLER_SETTINGS }, 0, 0, MENUALIGN_LEFT,
+#ifndef PAD_SETTINGS
 		INVERT_PAD_SELECTOR
 		MENUACTION_CTRLVIBRATION,	"FEC_VIB", { nil, SAVESLOT_NONE, MENUPAGE_CONTROLLER_SETTINGS }, 0, 0, MENUALIGN_LEFT,
+#endif
 		SELECT_CONTROLLER_TYPE
 		MENUACTION_GOBACK,		"FEDS_TB", { nil, SAVESLOT_NONE, MENUPAGE_NONE }, 0, 0, MENUALIGN_LEFT,
 	},
@@ -1122,6 +1161,71 @@ CMenuScreenCustom aScreens[] = {
 		MENUACTION_CFO_SLIDER, "FEH_MBR", { new CCFOSlider(&CHDR::ms_fMenuBrightness, "Display", "HDRMenuBrightness", HDR_BRIGHTNESS_MIN, HDR_BRIGHTNESS_MAX) }, 0, 0, MENUALIGN_LEFT,
 		MENUACTION_CFO_DYNAMIC,	"FET_DEF", { new CCFODynamic(nil, nil, nil, nil, CHDR::ResetPage) }, 320, 300, MENUALIGN_CENTER,
 		MENUACTION_GOBACK,		"FEDS_TB", { nil, SAVESLOT_NONE, MENUPAGE_NONE }, 320, 0, MENUALIGN_CENTER,
+	},
+#endif
+#ifdef PAD_SETTINGS
+
+	// MENUPAGE_PAD_SETUP
+	{ "FPD_SET", MENUPAGE_CONTROLLER_PC, new CCustomScreenLayout({40, 100, 25, true, true}), nil,
+#ifdef GAMEPAD_MENU
+		MENUACTION_CHANGEMENU,	"FPD_LAY", {nil, SAVESLOT_NONE, MENUPAGE_CONTROLLER_SETTINGS}, 0, 0, MENUALIGN_LEFT,
+#endif
+		MENUACTION_CHANGEMENU,	"FPD_STK", {nil, SAVESLOT_NONE, MENUPAGE_PAD_STICKS}, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CHANGEMENU,	"FPD_LOK", {nil, SAVESLOT_NONE, MENUPAGE_PAD_LOOK}, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CHANGEMENU,	"FPD_TRG", {nil, SAVESLOT_NONE, MENUPAGE_PAD_TRIGGERS}, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CHANGEMENU,	"FPD_TST", {nil, SAVESLOT_NONE, MENUPAGE_PAD_TEST}, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CHANGEMENU,	"FPD_RST", {nil, SAVESLOT_NONE, MENUPAGE_PAD_RESET}, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_GOBACK,		"FEDS_TB", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 0, 0, MENUALIGN_LEFT,
+	},
+
+	// MENUPAGE_PAD_STICKS
+	{ "FPD_STK", MENUPAGE_PAD_SETUP, new CCustomScreenLayout({40, 82, 22, true, true}), nil,
+		PAD_SLIDER("FEC_LDZ", &ControlsManager.m_lStickDeadzone, "LeftStickDeadzone", STICK_INNER_MIN, STICK_INNER_MAX)
+		PAD_SLIDER("FPD_LOU", &CPadSettings::ms_fOuter[CPadSettings::LEFT], "LeftStickOuterDeadzone", STICK_OUTER_MIN, STICK_OUTER_MAX)
+		PAD_SELECT("FPD_LCU", &CPadSettings::ms_nCurve[CPadSettings::LEFT], "LeftStickCurve", stickCurves)
+		PAD_SLIDER("FEC_RDZ", &ControlsManager.m_rStickDeadzone, "RightStickDeadzone", STICK_INNER_MIN, STICK_INNER_MAX)
+		PAD_SLIDER("FPD_ROU", &CPadSettings::ms_fOuter[CPadSettings::RIGHT], "RightStickOuterDeadzone", STICK_OUTER_MIN, STICK_OUTER_MAX)
+		PAD_SELECT("FPD_RCU", &CPadSettings::ms_nCurve[CPadSettings::RIGHT], "RightStickCurve", stickCurves)
+		PAD_SELECT("FPD_SHP", &CPadSettings::ms_nShape, "DeadzoneShape", stickShapes)
+		PAD_SELECT("FPD_SWP", &CPadSettings::ms_bSwapSticks, "SwapSticks", off_on)
+		MENUACTION_GOBACK,		"FEDS_TB", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 0, 0, MENUALIGN_LEFT,
+	},
+
+	// MENUPAGE_PAD_LOOK
+	{ "FPD_LOK", MENUPAGE_PAD_SETUP, new CCustomScreenLayout({40, 100, 25, true, true}), nil,
+		PAD_SLIDER("FEC_LSX", &CPad::ms_fLookSensX, "LookSensitivityX", SENS_SETTING_MIN, SENS_SETTING_MAX)
+		PAD_SLIDER("FEC_LSY", &CPad::ms_fLookSensY, "LookSensitivityY", SENS_SETTING_MIN, SENS_SETTING_MAX)
+		AIM_SENS_SELECTORS
+		INVERT_PAD_SELECTOR
+		PAD_SELECT("FPD_IFL", &CPadSettings::ms_bInvertPitch, "InvertFlightPitch", off_on)
+		MENUACTION_GOBACK,		"FEDS_TB", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 0, 0, MENUALIGN_LEFT,
+	},
+
+	// MENUPAGE_PAD_TRIGGERS
+	{ "FPD_TRG", MENUPAGE_PAD_SETUP, new CCustomScreenLayout({40, 100, 25, true, true}), nil,
+		PAD_SLIDER("FPD_TDZ", &CPadSettings::ms_fTriggerStart, "TriggerDeadzone", TRIGGER_START_MIN, TRIGGER_START_MAX)
+		PAD_SLIDER("FPD_TMX", &CPadSettings::ms_fTriggerFull, "TriggerMax", TRIGGER_FULL_MIN, TRIGGER_FULL_MAX)
+		PAD_SELECT("FPD_TDG", &CPadSettings::ms_bDigitalTriggers, "DigitalTriggersOnFoot", off_on)
+		PAD_SLIDER("FPD_TPT", &CPadSettings::ms_fTriggerPoint, "DigitalTriggerPoint", TRIGGER_POINT_MIN, TRIGGER_POINT_MAX)
+#ifdef GAMEPAD_MENU
+		MENUACTION_CTRLVIBRATION,	"FEC_VIB", { nil, SAVESLOT_NONE, MENUPAGE_PAD_TRIGGERS }, 0, 0, MENUALIGN_LEFT,
+		MENUACTION_CFO_SLIDER, "FPD_VST", { new CCFOSlider(&CPadSettings::ms_fVibration, "Controller", "VibrationIntensity", 0.0f, 1.0f, VibrationAfterChange) }, 0, 0, MENUALIGN_LEFT,
+#ifdef BUTTON_ICONS
+		PAD_SELECT("FPD_PRM", &CPadSettings::ms_nPrompts, "ButtonPrompts", buttonPrompts)
+#endif
+#endif
+		BUTTONICONS_SELECTOR
+		MENUACTION_GOBACK,		"FEDS_TB", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 0, 0, MENUALIGN_LEFT,
+	},
+
+	// MENUPAGE_PAD_TEST, see CPadTester
+	{ "FPD_TSH", MENUPAGE_PAD_SETUP, nil, nil, },
+
+	// MENUPAGE_PAD_RESET
+	{ "FPD_RSH", MENUPAGE_PAD_SETUP, nil, nil,
+		MENUACTION_LABEL,		"FPD_RSQ", {nil, SAVESLOT_NONE, 0}, 0, 0, 0,
+		MENUACTION_CFO_DYNAMIC,	"FEM_YES", { new CCFODynamic(nil, nil, nil, nil, CSettingsMenu::ResetPad) }, 320, 220, MENUALIGN_CENTER,
+		MENUACTION_GOBACK,		"FEM_NO", {nil, SAVESLOT_NONE, MENUPAGE_NONE}, 320, 245, MENUALIGN_CENTER,
 	},
 #endif
 #elif defined GRAPHICS_MENU_OPTIONS

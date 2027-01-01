@@ -13,6 +13,7 @@
 #ifdef SDL3_GAMEPAD
 #include "sdlgamepad.h"
 #endif
+#include "padsettings.h"
 
 #include "Pad.h"
 #include "ControllerConfig.h"
@@ -1676,6 +1677,88 @@ void CPad::AddToPCCheatString(char c)
 }
 #endif
 
+#ifdef PAD_SETTINGS
+#define VIBRATION_STRENGTH CPadSettings::ms_fVibration
+#else
+#define VIBRATION_STRENGTH 1.0f
+#endif
+
+#ifdef PAD_SETTINGS
+static bool IsOnFoot(void)
+{
+	return !FrontEndMenuManager.m_bMenuActive && FindPlayerPed() && !FindPlayerVehicle() && !CWorld::Players[CWorld::PlayerInFocus].m_pRemoteVehicle;
+}
+
+void CPad::ApplySticks(float leftX, float leftY, float rightX, float rightY)
+{
+	CPadSettings::Input input;
+	input.rawX[CPadSettings::LEFT] = input.outX[CPadSettings::LEFT] = Clamp(leftX, -1.0f, 1.0f);
+	input.rawY[CPadSettings::LEFT] = input.outY[CPadSettings::LEFT] = Clamp(leftY, -1.0f, 1.0f);
+	input.rawX[CPadSettings::RIGHT] = input.outX[CPadSettings::RIGHT] = Clamp(rightX, -1.0f, 1.0f);
+	input.rawY[CPadSettings::RIGHT] = input.outY[CPadSettings::RIGHT] = Clamp(rightY, -1.0f, 1.0f);
+	for (int32 i = 0; i < 2; i++) {
+		CPadSettings::ProcessStick(i, input.outX[i], input.outY[i]);
+		if (this == GetPad(0)) {
+			CPadSettings::ms_input.rawX[i] = input.rawX[i];
+			CPadSettings::ms_input.rawY[i] = input.rawY[i];
+			CPadSettings::ms_input.outX[i] = input.outX[i];
+			CPadSettings::ms_input.outY[i] = input.outY[i];
+		}
+	}
+
+	// Every stick keeps its own settings. The menu is always used with the left one.
+	bool swap = CPadSettings::ms_bSwapSticks && !FrontEndMenuManager.m_bMenuActive;
+	int32 left = swap ? CPadSettings::RIGHT : CPadSettings::LEFT;
+	int32 right = swap ? CPadSettings::LEFT : CPadSettings::RIGHT;
+	int16 x = input.outX[left] * 128.0f * ControlsManager.m_lStickSensX;
+	int16 y = input.outY[left] * 128.0f * ControlsManager.m_lStickSensY;
+	// Buttons can be bound to them too
+	if (x || y) {
+		PCTempJoyState.LeftStickX = x;
+		PCTempJoyState.LeftStickY = y;
+	}
+	x = input.outX[right] * 128.0f * ControlsManager.m_rStickSensX;
+	y = input.outY[right] * 128.0f * ControlsManager.m_rStickSensY;
+	if (x || y) {
+		PCTempJoyState.RightStickX = x;
+		PCTempJoyState.RightStickY = y;
+	}
+}
+
+float CPad::GetTriggerForGame(float value)
+{
+	value = Clamp(value, 0.0f, 1.0f);
+	float out = CPadSettings::ProcessTrigger(value);
+	if (CPadSettings::ms_bDigitalTriggers && (IsOnFoot() || FrontEndMenuManager.m_bMenuActive && FrontEndMenuManager.m_nCurrScreen == MENUPAGE_PAD_TEST))
+		out = value >= CPadSettings::ms_fTriggerPoint ? 1.0f : 0.0f;
+	return out;
+}
+
+void CPad::ApplyTriggers(float left, float right)
+{
+	float outLeft = GetTriggerForGame(left);
+	float outRight = GetTriggerForGame(right);
+	if (this == GetPad(0)) {
+		CPadSettings::ms_input.rawTrigger[CPadSettings::LEFT] = Clamp(left, 0.0f, 1.0f);
+		CPadSettings::ms_input.rawTrigger[CPadSettings::RIGHT] = Clamp(right, 0.0f, 1.0f);
+		CPadSettings::ms_input.outTrigger[CPadSettings::LEFT] = outLeft;
+		CPadSettings::ms_input.outTrigger[CPadSettings::RIGHT] = outRight;
+	}
+	PCTempJoyState.LeftShoulder2 = Ceil(outLeft * 255.0f);
+	PCTempJoyState.RightShoulder2 = Ceil(outRight * 255.0f);
+}
+
+bool CPad::ApplyTriggerButton(int32 pad, int32 trigger, float value)
+{
+	float out = GetTriggerForGame(value);
+	if (pad == 0) {
+		CPadSettings::ms_input.rawTrigger[trigger] = Clamp(value, 0.0f, 1.0f);
+		CPadSettings::ms_input.outTrigger[trigger] = out;
+	}
+	return out > 0.0f;
+}
+#endif
+
 #ifdef XINPUT
 int CPad::XInputJoy1 = 0;
 int CPad::XInputJoy2 = 1;
@@ -1713,6 +1796,10 @@ void CPad::AffectFromXinput(uint32 pad)
 		float rx = (float)xstate.Gamepad.sThumbRX / (float)0x7FFF;
 		float ry = (float)xstate.Gamepad.sThumbRY / (float)0x7FFF;
 
+#ifdef PAD_SETTINGS
+		ApplySticks(lx, -ly, rx, -ry);
+		ApplyTriggers(xstate.Gamepad.bLeftTrigger / 255.0f, xstate.Gamepad.bRightTrigger / 255.0f);
+#else
 		if (Abs(lx) > ControlsManager.m_lStickDeadzone || Abs(ly) > ControlsManager.m_lStickDeadzone) {
 			PCTempJoyState.LeftStickX = (int32)(lx * 128.0f * ControlsManager.m_lStickSensX);
 			PCTempJoyState.LeftStickY = (int32)(-ly * 128.0f * ControlsManager.m_lStickSensY);
@@ -1722,13 +1809,14 @@ void CPad::AffectFromXinput(uint32 pad)
 			PCTempJoyState.RightStickX = (int32)(rx * 128.0f * ControlsManager.m_rStickSensX);
 			PCTempJoyState.RightStickY = (int32)(-ry * 128.0f * ControlsManager.m_rStickSensY);
 		}
+#endif
 
 		XINPUT_VIBRATION VibrationState;
 
 		memset(&VibrationState, 0, sizeof(XINPUT_VIBRATION));
 
-		uint16 iLeftMotor = (uint16)((float)ShakeFreq / 255.0f * (float)0xffff);
-		uint16 iRightMotor = (uint16)((float)ShakeFreq / 255.0f * (float)0xffff);
+		uint16 iLeftMotor = (uint16)((float)ShakeFreq / 255.0f * (float)0xffff * VIBRATION_STRENGTH);
+		uint16 iRightMotor = (uint16)((float)ShakeFreq / 255.0f * (float)0xffff * VIBRATION_STRENGTH);
 
 		if (ShakeDur < CTimer::GetTimeStepInMilliseconds())
 			ShakeDur = 0;
@@ -1762,18 +1850,23 @@ void CPad::AffectFromSdlGamepad(int32 player)
 	PCTempJoyState.DPadUp = state.up ? 255 : 0;
 	PCTempJoyState.LeftShock = state.l3 ? 255 : 0;
 	PCTempJoyState.LeftShoulder1 = state.l1 ? 255 : 0;
-	PCTempJoyState.LeftShoulder2 = (int16)(state.l2 * 255.0f);
-	if (PCTempJoyState.LeftShoulder2 < TRIGGER_DEADZONE)
-		PCTempJoyState.LeftShoulder2 = 0;
 	PCTempJoyState.RightShock = state.r3 ? 255 : 0;
 	PCTempJoyState.RightShoulder1 = state.r1 ? 255 : 0;
-	PCTempJoyState.RightShoulder2 = (int16)(state.r2 * 255.0f);
-	if (PCTempJoyState.RightShoulder2 < TRIGGER_DEADZONE)
-		PCTempJoyState.RightShoulder2 = 0;
 	PCTempJoyState.Select = state.select ? 255 : 0;
 #ifdef REGISTER_START_BUTTON
 	PCTempJoyState.Start = state.start ? 255 : 0;
 #endif
+
+#ifdef PAD_SETTINGS
+	ApplySticks(state.leftX, state.leftY, state.rightX, state.rightY);
+	ApplyTriggers(state.l2, state.r2);
+#else
+	PCTempJoyState.LeftShoulder2 = (int16)(state.l2 * 255.0f);
+	if (PCTempJoyState.LeftShoulder2 < TRIGGER_DEADZONE)
+		PCTempJoyState.LeftShoulder2 = 0;
+	PCTempJoyState.RightShoulder2 = (int16)(state.r2 * 255.0f);
+	if (PCTempJoyState.RightShoulder2 < TRIGGER_DEADZONE)
+		PCTempJoyState.RightShoulder2 = 0;
 
 	if (Abs(state.leftX) > ControlsManager.m_lStickDeadzone || Abs(state.leftY) > ControlsManager.m_lStickDeadzone) {
 		PCTempJoyState.LeftStickX = (int32)(state.leftX * 128.0f * ControlsManager.m_lStickSensX);
@@ -1784,6 +1877,7 @@ void CPad::AffectFromSdlGamepad(int32 player)
 		PCTempJoyState.RightStickX = (int32)(state.rightX * 128.0f * ControlsManager.m_rStickSensX);
 		PCTempJoyState.RightStickY = (int32)(state.rightY * 128.0f * ControlsManager.m_rStickSensY);
 	}
+#endif
 
 	if (ShakeDur < CTimer::GetTimeStepInMilliseconds())
 		ShakeDur = 0;
@@ -1791,7 +1885,7 @@ void CPad::AffectFromSdlGamepad(int32 player)
 		ShakeDur -= CTimer::GetTimeStepInMilliseconds();
 	if (ShakeDur == 0) ShakeFreq = 0;
 
-	CSdlGamepad::Rumble(player, (uint16)(ShakeFreq / 255.0f * 65535.0f));
+	CSdlGamepad::Rumble(player, (uint16)(ShakeFreq / 255.0f * 65535.0f * VIBRATION_STRENGTH));
 }
 #endif
 
@@ -1823,7 +1917,7 @@ int16 CPad::GetSetupForSave(void)
 // ---- Things that need more than the last two states of the controller
 
 #define HOLD_TIME 500				// ms, longer is a hold and not a press
-#define LOOK_BEHIND_DELAY 100		// ms, so the camera doesn't flip when going from one trigger to the other
+#define SHOULDER_DELAY 80			// ms, L1 and R1 wait that long for each other before they do something alone
 #define TARGET_SWITCH_STICK 64		// how far the right stick has to go to switch the target...
 #define TARGET_SWITCH_STICK_BACK 32	// ...and to come back before it can do it again
 
@@ -1863,17 +1957,37 @@ static CPadHoldButton SelectButton;
 static CPadHoldButton DPadLeftButton;
 static CPadHoldButton DPadRightButton;
 
-enum
+// L1 and R1 together look behind. Then neither does anything else until both are released,
+// otherwise weapons would be swapped and the camera would turn to the sides on the way there and back.
+struct CPadShoulderButton
 {
-	TRIGGER_NONE,
-	TRIGGER_LEFT,
-	TRIGGER_RIGHT
+	bool down, active, justActive;
+	uint32 downTime;
+
+	void Update(bool newDown, bool ignore);
 };
 
-static int8 FirstTrigger;	// the one that was down before the other
-static uint32 BothTriggersTime;
-static bool BothTriggersDown;
-static bool LookBehindTriggers;
+void CPadShoulderButton::Update(bool newDown, bool ignore)
+{
+	uint32 time = CTimer::GetTimeInMillisecondsPauseMode();
+	bool wasActive = active;
+	if (newDown && !down)
+		downTime = time;
+
+	if (ignore)
+		active = false;
+	else if (newDown)
+		active = time - downTime >= SHOULDER_DELAY;
+	else
+		active = down && !wasActive; // a short press, for one frame
+	justActive = active && !wasActive;
+	down = newDown;
+}
+
+static CPadShoulderButton LeftShoulder;
+static CPadShoulderButton RightShoulder;
+static bool ShouldersUsed;
+static bool LookBehindShoulders;
 
 static int8 TargetSwitchSide;
 static bool TargetSwitchLeft;
@@ -1898,19 +2012,15 @@ static void UpdateGTAIVSetup(const CControllerState &state)
 	DPadLeftButton.Update(state.DPadLeft != 0, inMenu);
 	DPadRightButton.Update(state.DPadRight != 0, inMenu);
 
-	// Look behind with both triggers. The one that was down first keeps working, the other one only turns the camera.
-	if (state.LeftShoulder2 && state.RightShoulder2) {
-		uint32 time = CTimer::GetTimeInMillisecondsPauseMode();
-		if (!BothTriggersDown) {
-			BothTriggersDown = true;
-			BothTriggersTime = time;
-		}
-		LookBehindTriggers = time - BothTriggersTime >= LOOK_BEHIND_DELAY;
-	} else {
-		BothTriggersDown = false;
-		LookBehindTriggers = false;
-		FirstTrigger = state.LeftShoulder2 ? TRIGGER_LEFT : state.RightShoulder2 ? TRIGGER_RIGHT : TRIGGER_NONE;
-	}
+	bool left = state.LeftShoulder1 != 0;
+	bool right = state.RightShoulder1 != 0;
+	LookBehindShoulders = left && right && !inMenu;
+	if (left && right || inMenu)
+		ShouldersUsed = true;
+	LeftShoulder.Update(left, ShouldersUsed);
+	RightShoulder.Update(right, ShouldersUsed);
+	if (!left && !right)
+		ShouldersUsed = false;
 
 	int16 stick = state.RightStickX;
 	int8 side = TargetSwitchSide;
@@ -1974,6 +2084,14 @@ void CPad::UpdatePads(void)
 	GetPad(1)->AffectFromSdlGamepad(m_bMapPadOneToPadTwo ? 0 : 1);
 #else
 	CapturePad(0);
+#endif
+
+#if defined(PAD_SETTINGS) && defined(BUTTON_ICONS) && defined(GAMEPAD_MENU)
+	CPadSettings::UpdatePrompts();
+#endif
+
+#ifdef PAD_SETTINGS
+	CPadSettings::ms_buttons = GetPad(0)->PCTempJoyState;
 #endif
 
 	IgnoreMenuButtons(GetPad(0)->PCTempJoyState);
@@ -2542,6 +2660,16 @@ int16 CPad::GetSteeringUpDown(void)
 	return 0;
 }
 
+// For vehicles that fly or float
+int16 CPad::GetPitchUpDown(void)
+{
+#ifdef PAD_SETTINGS
+	if ( CPadSettings::ms_bInvertPitch && IsAffectedByController )
+		return -GetSteeringUpDown();
+#endif
+	return GetSteeringUpDown();
+}
+
 int16 CPad::GetCarGunUpDown(void)
 {
 	if ( ArePlayerControlsDisabled() )
@@ -2734,7 +2862,7 @@ bool CPad::GetLookLeft(void)
 		return false;
 
 	if ( IsUsingGTAIVSetup() )
-		return !!(NewState.LeftShoulder1 && !NewState.RightShoulder1);
+		return LeftShoulder.active;
 
 	return !!(NewState.LeftShoulder2 && !NewState.RightShoulder2);
 }
@@ -2745,7 +2873,7 @@ bool CPad::GetLookRight(void)
 		return false;
 
 	if ( IsUsingGTAIVSetup() )
-		return !!(NewState.RightShoulder1 && !NewState.LeftShoulder1);
+		return RightShoulder.active;
 
 	return !!(NewState.RightShoulder2 && !NewState.LeftShoulder2);
 }
@@ -2757,7 +2885,7 @@ bool CPad::GetLookBehindForCar(void)
 		return false;
 
 	if ( IsUsingGTAIVSetup() )
-		return LookBehindTriggers;
+		return LookBehindShoulders;
 
 	return !!(NewState.RightShoulder2 && NewState.LeftShoulder2);
 }
@@ -2766,6 +2894,10 @@ bool CPad::GetLookBehindForPed(void)
 {
 	if ( ArePlayerControlsDisabled() )
 		return false;
+
+	// Not while aiming, that needs the camera
+	if ( IsUsingGTAIVSetup() )
+		return LookBehindShoulders && !GetTarget();
 
 	return !!NewState.RightShock;
 }
@@ -2982,9 +3114,6 @@ int16 CPad::GetBrake(void)
 
 		case SETUP_GTAIV:
 		{
-			if ( BothTriggersDown && FirstTrigger != TRIGGER_LEFT )
-				return 0;
-
 			return NewState.LeftShoulder2;
 
 			break;
@@ -3173,9 +3302,6 @@ int16 CPad::GetAccelerate(void)
 
 		case SETUP_GTAIV:
 		{
-			if ( BothTriggersDown && FirstTrigger != TRIGGER_RIGHT )
-				return 0;
-
 			return NewState.RightShoulder2;
 
 			break;
@@ -3440,9 +3566,14 @@ bool CPad::CollectPickupJustDown(void)
 	{
 		case 0:
 		case 1:
-		case SETUP_GTAIV:
 		{
 			return !!(NewState.LeftShoulder1 && !OldState.LeftShoulder1);
+
+			break;
+		}
+		case SETUP_GTAIV:
+		{
+			return LeftShoulder.justActive;
 
 			break;
 		}
@@ -3681,7 +3812,7 @@ bool CPad::ForceCameraBehindPlayer(void)
 
 		case SETUP_GTAIV:
 		{
-			return !!NewState.RightShoulder1;
+			return RightShoulder.active;
 
 			break;
 		}
@@ -3820,22 +3951,28 @@ int16 CPad::GetStateForScript(uint16 button)
 	if ( !IsUsingGTAIVSetup() || ArePlayerControlsDisabled() )
 		return -1;
 
+	int16 leftShoulder = LeftShoulder.active ? 255 : 0;
+	int16 rightShoulder = RightShoulder.active ? 255 : 0;
+
 	if ( IsDriving() )
 	{
 		switch (button)
 		{
-			case L1: return Max(NewState.DPadLeft, NewState.DPadRight);	// radio
-			case L2: return NewState.LeftShoulder1;						// look left
+			case L1: return Max(leftShoulder, Max(NewState.DPadLeft, NewState.DPadRight));	// phone and radio
+			case L2: return LookBehindShoulders ? 255 : leftShoulder;	// look left, and both look behind
 			case R1: return NewState.Cross;								// handbrake
-			case R2: return NewState.RightShoulder1;					// look right
+			case R2: return LookBehindShoulders ? 255 : rightShoulder;	// look right
 			case SQUARE: return GetBrake();
 			case CROSS: return GetAccelerate();
 		}
 	}
 	else
 	{
+		enum { R3 = 19 };
 		switch (button)
 		{
+			case L1: return leftShoulder;				// phone
+			case R3: return GetLookBehindForPed() ? 255 : 0;
 			case L2: return NewState.DPadLeft;			// previous weapon
 			case R1: return NewState.LeftShoulder2;		// target
 			case R2: return NewState.DPadRight;			// next weapon
@@ -3848,6 +3985,17 @@ int16 CPad::GetStateForScript(uint16 button)
 
 #undef CURMODE
 
+#ifdef PAD_SETTINGS
+#define SNIPER_DEADZONE (IsAffectedByController ? 0.0f : 35.0f) // the stick has one already
+#define AIM_SCALE (IsAffectedByController ? CPadSettings::GetAimScale() : 1.0f)
+#define SNIPER_AIM_SCALE Sqrt(AIM_SCALE) // the cameras square what they get
+#define LOOK_AROUND_SPEED ((128.0f - 85.0f) * (127.0f / 32.0f) / 128.0f)
+#else
+#define SNIPER_DEADZONE 35.0f
+#define AIM_SCALE 1.0f
+#define SNIPER_AIM_SCALE 1.0f
+#endif
+
 int16 CPad::SniperModeLookLeftRight(void)
 {
 	int16 axis = NewState.LeftStickX;
@@ -3859,8 +4007,8 @@ int16 CPad::SniperModeLookLeftRight(void)
 	}
 
 	if ( Abs(axis) > Abs(dpad) ) {
-		if ( Abs(axis) > 35.0f ) {
-		  return (axis > 0.f ? axis - 35.f : axis + 35.f) * (128.f / (128 - 35)) * GetLookSensX();
+		if ( Abs(axis) > SNIPER_DEADZONE ) {
+		  return (axis > 0.f ? axis - SNIPER_DEADZONE : axis + SNIPER_DEADZONE) * (128.f / (128 - SNIPER_DEADZONE)) * GetLookSensX() * SNIPER_AIM_SCALE;
 		} else {
 		  return 0;
 		}
@@ -3886,8 +4034,8 @@ int16 CPad::SniperModeLookUpDown(void)
 		dpad = 0;
 
 	if ( Abs(axis) > Abs(dpad) ) {
-	    if ( Abs(axis) > 35.0f ) {
-	      return (axis > 0.f ? axis - 35.f : axis + 35.f) * (128.f / (128 - 35)) * ms_fLookSensY; // inverted above
+	    if ( Abs(axis) > SNIPER_DEADZONE ) {
+	      return (axis > 0.f ? axis - SNIPER_DEADZONE : axis + SNIPER_DEADZONE) * (128.f / (128 - SNIPER_DEADZONE)) * ms_fLookSensY * SNIPER_AIM_SCALE; // inverted above
 	    } else {
 	      return 0;
 	    }
@@ -3898,6 +4046,15 @@ int16 CPad::SniperModeLookUpDown(void)
 int16 CPad::LookAroundLeftRight(void)
 {
 	float axis = GetPad(0)->NewState.RightStickX;
+
+#ifdef PAD_SETTINGS
+	// The stick has its dead zone already. It's as fast as below when it's all the way out.
+	if ( IsAffectedByController ) {
+		if ( GetLookBehindForPed() && !TheCamera.Cams[0].Using3rdPersonMouseCam() )
+			return 0;
+		return axis * LOOK_AROUND_SPEED * GetLookSensX() * AIM_SCALE;
+	}
+#endif
 
 	if ( Abs(axis) > 85 && !GetLookBehindForPed() )
 		return (int16) ( (axis + ( ( axis > 0 ) ? -85 : 85) )
@@ -3918,6 +4075,14 @@ int16 CPad::LookAroundUpDown(void)
 #endif
 	if (CPad::bInvertLook4Pad)
 		axis = -axis;
+
+#ifdef PAD_SETTINGS
+	if ( IsAffectedByController ) {
+		if ( GetLookBehindForPed() && !TheCamera.Cams[0].Using3rdPersonMouseCam() )
+			return 0;
+		return axis * LOOK_AROUND_SPEED * ms_fLookSensY * AIM_SCALE;
+	}
+#endif
 
 	if ( Abs(axis) > 85 && !GetLookBehindForPed() )
 		return (int16) ( (axis + ( ( axis > 0 ) ? -85 : 85) )

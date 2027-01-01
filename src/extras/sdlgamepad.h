@@ -30,6 +30,13 @@ public:
 	static bool GetState(int32 player, SdlGamepadState &state);	// false if there is no such controller
 	static void Rumble(int32 player, uint16 strength);	// has to be repeated every frame
 	static const char *GetName(int32 player);	// nil if there is no such controller
+	enum {
+		MAKER_UNKNOWN,	// or no controller
+		MAKER_XBOX,
+		MAKER_PLAYSTATION,
+		MAKER_NINTENDO
+	};
+	static int32 GetMaker(int32 player);	// whose buttons it has
 	static void SetPreferred(const char *name);	// makes the controller with this name player 1, now or as soon as it's connected
 	static bool PickPressed(void);	// controller with a pressed button becomes player 1. true if that changed something
 };

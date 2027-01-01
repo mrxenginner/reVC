@@ -98,6 +98,7 @@ mysrand(unsigned int seed)
 #include "frontendoption.h"
 #include "settingsmenu.h"
 #include "extrasettings.h"
+#include "padsettings.h"
 #include "displayoptions.h"
 #include "hdr.h"
 #include "motionvectors.h"
@@ -803,6 +804,10 @@ bool LoadINISettings()
 #endif
 #ifdef EXTRA_SETTINGS
 	CExtraSettings::SettingsLoaded();
+#endif
+#if defined(PAD_SETTINGS) && defined(BUTTON_ICONS) && defined(GAMEPAD_MENU)
+	if (!cfg.get("Controller").has("ButtonPrompts"))
+		CPadSettings::PromptsNotSaved();
 #endif
 
 	return true;

@@ -23,6 +23,7 @@ long _dwOperatingSystemVersion;
 #include "Timer.h"
 #include "DMAudio.h"
 #include "ControllerConfig.h"
+#include "padsettings.h"
 #include "Frontend.h"
 #include "Game.h"
 #include "PCSave.h"
@@ -1942,11 +1943,20 @@ void CapturePad(RwInt32 padID)
 
         // glfw returns 0.0 for non-existent axises(which is bullocks) so we treat it as deadzone, and keep value of previous frame.
         // otherwise if this axis is present, -1 = released, 1 = pressed
+#ifdef PAD_SETTINGS
+        // Only on or off here, but with the thresholds of the settings
+        if (lt != 0.0f)
+            ControlsManager.m_NewState.mappedButtons[15] = CPad::ApplyTriggerButton(padID, CPadSettings::LEFT, (lt + 1.0f) * 0.5f);
+
+        if (rt != 0.0f)
+            ControlsManager.m_NewState.mappedButtons[16] = CPad::ApplyTriggerButton(padID, CPadSettings::RIGHT, (rt + 1.0f) * 0.5f);
+#else
         if (lt != 0.0f)
             ControlsManager.m_NewState.mappedButtons[15] = lt > -0.8f;
 
         if (rt != 0.0f)
             ControlsManager.m_NewState.mappedButtons[16] = rt > -0.8f;
+#endif
     }
     // TODO? L2-R2 axes(not buttons-that's fine) on joysticks that don't have SDL gamepad mapping AREN'T handled, and I think it's impossible to do without mapping.
 
@@ -1982,6 +1992,9 @@ void CapturePad(RwInt32 padID)
 
         CPad *pad = CPad::GetPad(bs.padID);
 
+#ifdef PAD_SETTINGS
+        pad->ApplySticks(leftStickPos.x, leftStickPos.y, rightStickPos.x, rightStickPos.y);
+#else
         if (Abs(leftStickPos.x)  > ControlsManager.m_lStickDeadzone)
             pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f * ControlsManager.m_lStickSensX);
 
@@ -1993,6 +2006,7 @@ void CapturePad(RwInt32 padID)
 
         if (Abs(rightStickPos.y) > ControlsManager.m_rStickDeadzone)
             pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f * ControlsManager.m_rStickSensY);
+#endif
     }
 
     _psHandleVibration();

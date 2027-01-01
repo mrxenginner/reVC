@@ -36,6 +36,9 @@ public:
 #ifdef HDR_OUTPUT
 	static void ResetPage(void); // the subpage of Display
 #endif
+#ifdef PAD_SETTINGS
+	static void ResetPad(int8 action);
+#endif
 
 	static bool IsMouseOverOption(int32 option);
 	static bool ProcessTabInput(void);

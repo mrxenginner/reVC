@@ -30,6 +30,13 @@
 #include "Bike.h"
 #include "Pickups.h"
 #include "sacontrols.h"
+#include "padsettings.h"
+
+#ifdef PAD_SETTINGS
+#define MOUSE_AIM_SCALE CPadSettings::GetMouseAimScale()
+#else
+#define MOUSE_AIM_SCALE 1.0f
+#endif
 
 bool PrintDebugCode = false;
 int16 DebugCamMode;
@@ -1412,8 +1419,8 @@ CCam::Process_FollowPedWithMouse(const CVector &CameraTarget, float TargetOrient
 	}else{
 		// Look around
 		bool UseMouse = false;
-		float MouseX = CPad::GetPad(0)->GetMouseX();
-		float MouseY = CPad::GetPad(0)->GetMouseY();
+		float MouseX = CPad::GetPad(0)->GetMouseX() * MOUSE_AIM_SCALE;
+		float MouseY = CPad::GetPad(0)->GetMouseY() * MOUSE_AIM_SCALE;
 		float LookLeftRight, LookUpDown;
 		if((MouseX != 0.0f || MouseY != 0.0f) && !CPad::GetPad(0)->ArePlayerControlsDisabled()){
 			UseMouse = true;
@@ -2276,8 +2283,8 @@ CCam::Process_Rocket(const CVector &CameraTarget, float, float, float)
 	float LookLeftRight, LookUpDown;
 #ifdef GTA_PC_CONTROLS
 	bool UseMouse = false;
-	float MouseX = CPad::GetPad(0)->GetMouseX();
-	float MouseY = CPad::GetPad(0)->GetMouseY();
+	float MouseX = CPad::GetPad(0)->GetMouseX() * MOUSE_AIM_SCALE;
+	float MouseY = CPad::GetPad(0)->GetMouseY() * MOUSE_AIM_SCALE;
 	if(MouseX != 0.0f || MouseY != 0.0f){
 		UseMouse = true;
 		LookLeftRight = -3.0f*MouseX;
@@ -2384,8 +2391,8 @@ CCam::Process_M16_1stPerson(const CVector &CameraTarget, float, float, float)
 	float LookLeftRight, LookUpDown;
 #ifdef GTA_PC_CONTROLS
 	bool UseMouse = false;
-	float MouseX = CPad::GetPad(0)->GetMouseX();
-	float MouseY = CPad::GetPad(0)->GetMouseY();
+	float MouseX = CPad::GetPad(0)->GetMouseX() * MOUSE_AIM_SCALE;
+	float MouseY = CPad::GetPad(0)->GetMouseY() * MOUSE_AIM_SCALE;
 	if(MouseX != 0.0f || MouseY != 0.0f){
 		UseMouse = true;
 		LookLeftRight = -3.0f*MouseX;
@@ -2946,8 +2953,8 @@ CCam::Process_Sniper(const CVector &CameraTarget, float TargetOrientation, float
 	float LookLeftRight, LookUpDown;
 #ifdef GTA_PC_CONTROLS
 	bool UseMouse = false;
-	float MouseX = CPad::GetPad(0)->GetMouseX();
-	float MouseY = CPad::GetPad(0)->GetMouseY();
+	float MouseX = CPad::GetPad(0)->GetMouseX() * MOUSE_AIM_SCALE;
+	float MouseY = CPad::GetPad(0)->GetMouseY() * MOUSE_AIM_SCALE;
 	if(MouseX != 0.0f || MouseY != 0.0f){
 		UseMouse = true;
 		LookLeftRight = -3.0f*MouseX;

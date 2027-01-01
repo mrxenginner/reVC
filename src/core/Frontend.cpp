@@ -36,6 +36,8 @@
 #include "User.h"
 #include "sampman.h"
 #include "settingsmenu.h"
+#include "padsettings.h"
+#include "padtester.h"
 #include "displayoptions.h"
 
 // Similar story to Hud.cpp:
@@ -925,7 +927,13 @@ AddButtonHint(wchar *line, const char *icons, const char *xbox, const char *play
 		button = icons;
 	else
 #endif
-#ifdef GAMEPAD_MENU
+#if defined(PAD_SETTINGS) && defined(BUTTON_ICONS) && defined(GAMEPAD_MENU)
+	switch (CPadSettings::GetPrompts()) {
+	case CPadSettings::PROMPTS_PLAYSTATION: button = playStation; break;
+	case CPadSettings::PROMPTS_NINTENDO: button = nintendoSwitch; break;
+	default: button = xbox; break;
+	}
+#elif defined(GAMEPAD_MENU)
 	switch (FrontEndMenuManager.m_PrefsControllerType) {
 	case CMenuManager::CONTROLLER_DUALSHOCK2:
 	case CMenuManager::CONTROLLER_DUALSHOCK3:
@@ -1002,6 +1010,13 @@ CMenuManager::DrawButtonHints()
 #endif
 			backText = "FES_CAN";
 			break;
+#ifdef PAD_SETTINGS
+		case MENUPAGE_PAD_RESET:
+			backText = "FES_CAN";
+			break;
+		case MENUPAGE_PAD_TEST:
+			return; // has its own
+#endif
 		case MENUPAGE_STATS:
 			AddButtonHint(line, "~U~ ~D~", "UP, DOWN", "UP, DOWN", "UP, DOWN", "FEI_SCR");
 			selectText = nil;
@@ -1853,6 +1868,17 @@ CMenuManager::DrawStandardMenus(bool activeScreen)
 #ifdef GAMEPAD_MENU
 		case MENUPAGE_CONTROLLER_SETTINGS:
 			PrintController();
+			break;
+#endif
+#ifdef PAD_SETTINGS
+		case MENUPAGE_PAD_TEST:
+			CPadTester::Draw();
+			break;
+		case MENUPAGE_PAD_STICKS:
+			CPadTester::DrawPreview();
+			break;
+		case MENUPAGE_PAD_SETUP:
+			DisplayHelperText(nil);
 			break;
 #endif
 		case MENUPAGE_STATS:
@@ -4565,6 +4591,18 @@ CMenuManager::UserInput(void)
 		return;
 	}
 
+#ifdef PAD_SETTINGS
+	if (m_nCurrScreen == MENUPAGE_PAD_TEST) {
+		m_nMouseOldPosX = m_nMousePosX = Clamp(m_nMouseTempPosX, 0, SCREEN_WIDTH);
+		m_nMouseOldPosY = m_nMousePosY = Clamp(m_nMouseTempPosY, 0, SCREEN_HEIGHT);
+		if (!CPadTester::Process()) {
+			DMAudio.PlayFrontEndSound(SOUND_FRONTEND_BACK, 0);
+			SwitchToNewScreen(-2);
+		}
+		return;
+	}
+#endif
+
 	// Set again below if mouse is still over something. Otherwise clicking to an empty place would press the last option.
 	if (CSettingsMenu::IsTab(m_nCurrScreen) &&
 		(m_nHoverOption == HOVEROPTION_RANDOM_ITEM || m_nHoverOption == HOVEROPTION_NEXT_RADIO || m_nHoverOption == HOVEROPTION_PREV_RADIO))
@@ -5948,6 +5986,9 @@ CMenuManager::SwitchMenuOnAndOff()
 				&& (m_nCurrScreen == MENUPAGE_PAUSE_MENU || m_nCurrScreen == MENUPAGE_CHOOSE_SAVE_SLOT || m_nCurrScreen == MENUPAGE_SAVE_CHEAT_WARNING)
 #ifdef REGISTER_START_BUTTON
 			|| CPad::GetPad(0)->GetStartJustDown() && !m_bGameNotLoaded
+#ifdef PAD_SETTINGS
+				&& !(m_bMenuActive && (m_nCurrScreen == MENUPAGE_PAD_TEST || screenAtStart == MENUPAGE_PAD_TEST))
+#endif
 #endif
 			) {
 
@@ -6357,6 +6398,26 @@ const char* controllerTypesPaths[] = {
 	"MODELS/FRONTEND_NSW.TXD",
 };
 
+#ifdef GTAIV_PAD_SETUP
+// Between the triggers, there is no arrow for two buttons
+static void
+PrintLookBehindButtons(float x, float y)
+{
+	wchar text[128];
+	const char *buttons = "LB + RB: ";
+#if defined(PAD_SETTINGS) && defined(BUTTON_ICONS)
+	if (CPadSettings::GetPrompts() == CPadSettings::PROMPTS_PLAYSTATION)
+		buttons = "L1 + R1: ";
+	else if (CPadSettings::GetPrompts() == CPadSettings::PROMPTS_NINTENDO)
+		buttons = "L + R: ";
+#endif
+	AsciiToUnicode(buttons, text);
+	CMessages::WideStringCopy(&text[strlen(buttons)], TheText.Get("FEC_LB"), ARRAY_SIZE(text) - strlen(buttons));
+	CFont::SetCentreOn();
+	CFont::PrintString(x, y, text);
+}
+#endif
+
 void
 CMenuManager::PrintController(void)
 {
@@ -6732,7 +6793,7 @@ CMenuManager::PrintController(void)
 			CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_CIRCLE_X)), MENU_Y(Y(TEXT_CIRCLE_Y)), GetMenuText("FEC_GML"));
 			CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_CROSS_X)), MENU_Y(Y(TEXT_CROSS_Y)), TheText.Get("FEC_RUN"));
 			CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_RSTICK_X)), MENU_Y(Y(TEXT_RSTICK_Y)), GetMenuText("FEC_GLK"));
-			CFont::PrintString(MENU_X_LEFT_ALIGNED(X(TEXT_R3_X)), MENU_Y(Y(TEXT_R3_Y)), TheText.Get("FEC_LB3"));
+			PrintLookBehindButtons(MENU_X_LEFT_ALIGNED(X(0.0f)), MENU_Y(Y(TEXT_L2_Y + 15.0f)));
 			break;
 #endif
 		default:
@@ -6753,6 +6814,11 @@ CMenuManager::PrintController(void)
 		default:
 			break;
 		}
+#ifdef GTAIV_PAD_SETUP
+		if (CPad::GetPad(0)->Mode == CPad::SETUP_GTAIV)
+			PrintLookBehindButtons(MENU_X_LEFT_ALIGNED(X(0.0f)), MENU_Y(Y(TEXT_L2_Y + 15.0f)));
+		else
+#endif
 		CFont::PrintString(MENU_X_LEFT_ALIGNED(X(0.0f)), MENU_Y(Y(TEXT_L2R2_Y)), TheText.Get("FEC_LB"));
 		CFont::SetScale(MENU_X(SMALLESTTEXT_X_SCALE * 2 * scale * 0.9f), MENU_Y(SMALLESTTEXT_Y_SCALE* scale * 0.9f));
 		switch (CPad::GetPad(0)->Mode) {
@@ -7102,6 +7168,9 @@ CMenuManager::PrintController(void)
 void
 CMenuManager::LoadController(int8 type)
 {
+#ifdef PAD_SETTINGS
+	CPadSettings::LoadPrompts();
+#else
 	switch (type)
 	{
 	case CONTROLLER_DUALSHOCK2:
@@ -7116,6 +7185,7 @@ CMenuManager::LoadController(int8 type)
 		CFont::LoadButtons("MODELS/X360BTNS.TXD");
 		break;
 	}
+#endif
 
 	// Unload current textures
 	for (int i = MENUSPRITE_CONTROLLER; i <= MENUSPRITE_ARROWS4; i++)

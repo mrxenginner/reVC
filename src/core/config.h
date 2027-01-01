@@ -401,6 +401,7 @@ enum Config {
 #					define RENDER_SCALE // resolution of the world separate from the HUD, and FSR 1. needs POST_PROCESSING
 #				endif
 #			endif
+#			define PAD_SETTINGS // stick and trigger settings, vibration strength, button prompts and a test screen. see padsettings.h
 #			if defined(LIBRW) && !defined(LIBRW_SDL2)
 #				define DISPLAY_OPTIONS // borderless window, monitor, refresh rate and half vsync. needs TABBED_SETTINGS_MENU
 #				if defined(RW_D3D11) && defined(RENDER_SCALE)

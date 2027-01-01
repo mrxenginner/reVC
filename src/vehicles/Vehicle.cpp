@@ -298,7 +298,7 @@ CVehicle::FlyingControl(eFlightModel flightModel)
 		moveSpeed = m_vecMoveSpeed.Magnitude();
 		float upSpeed = DotProduct(m_vecMoveSpeed, GetUp());
 		float upImpulse = -1.0f * upSpeed / moveSpeed;
-		turnImpulse = (upImpulse*0.002f + -CPad::GetPad(0)->GetSteeringUpDown()/128.0f*0.001f) *
+		turnImpulse = (upImpulse*0.002f + -CPad::GetPad(0)->GetPitchUpDown()/128.0f*0.001f) *
 			magic*m_fTurnMass*CTimer::GetTimeStep();
 		ApplyTurnForce(turnImpulse*GetUp(), -4.0f*GetForward());
 
@@ -331,7 +331,7 @@ CVehicle::FlyingControl(eFlightModel flightModel)
 	case FLIGHT_MODEL_PLANE:
 	{
 		float fSteerLR = CPad::GetPad(0)->GetSteeringLeftRight() / 128.0f;
-		float fSteerUD = CPad::GetPad(0)->GetSteeringUpDown() / 128.0f;
+		float fSteerUD = CPad::GetPad(0)->GetPitchUpDown() / 128.0f;
 		float fGunUD = Abs(CPad::GetPad(0)->GetCarGunUpDown());
 #ifdef FREE_CAM
 		if(!CCamera::IsFreeCam() || (CCamera::IsFreeCam() && !CPad::IsAffectedByController))
@@ -498,13 +498,13 @@ CVehicle::FlyingControl(eFlightModel flightModel)
 
 		float fRoll, fPitch, fYaw;
 		if (bCheat5) {
-			fPitch = CPad::GetPad(0)->GetSteeringUpDown() / 128.0f;
+			fPitch = CPad::GetPad(0)->GetPitchUpDown() / 128.0f;
 			fRoll = CPad::GetPad(0)->GetLookLeft();
 			if (CPad::GetPad(0)->GetLookRight())
 				fRoll = -1.0f;
 			fYaw = CPad::GetPad(0)->GetSteeringLeftRight() / 128.0f;
 		} else {
-			fPitch = CPad::GetPad(0)->GetSteeringUpDown() / 128.0f;
+			fPitch = CPad::GetPad(0)->GetPitchUpDown() / 128.0f;
 			fRoll = -CPad::GetPad(0)->GetSteeringLeftRight() / 128.0f;
 			fYaw = CPad::GetPad(0)->GetLookRight();
 			if (CPad::GetPad(0)->GetLookLeft())

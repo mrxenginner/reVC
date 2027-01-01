@@ -11,6 +11,7 @@
 #include "WeaponInfo.h"
 #include "General.h"
 #include "ControllerConfig.h"
+#include "padsettings.h"
 #include "Pad.h"
 #include "Camera.h"
 #include "extrasettings.h"
@@ -23,7 +24,13 @@
 #define STICK_PITCH_SPEED 2.0f
 #define STICK_CURVE 1.6f		// slower near the centre
 #define STICK_SPEED_HALF_TIME 0.035f
+#ifdef PAD_SETTINGS
+#define STICK_AIM_SPEED CPadSettings::ms_fAimSens
+#define STICK_DEADZONE 0.0f // it has one already
+#else
 #define STICK_AIM_SPEED 0.5f
+#define STICK_DEADZONE ControlsManager.m_rStickDeadzone
+#endif
 #define MOUSE_HALF_TIME 0.012f		// not used while aiming
 
 // On foot
@@ -115,7 +122,7 @@ CSAControls::ProcessLook(int16 stickX, int16 stickY, bool useMouse, float fov, f
 	float x = stickX / 128.0f;
 	float y = stickY / 128.0f;
 	float amount = Sqrt(SQR(x) + SQR(y));
-	float deadzone = CPad::IsAffectedByController ? ControlsManager.m_rStickDeadzone : 0.0f;
+	float deadzone = CPad::IsAffectedByController ? STICK_DEADZONE : 0.0f;
 	float yawSpeed = 0.0f;
 	float pitchSpeed = 0.0f;
 	bool useStick = amount > deadzone;
@@ -142,6 +149,12 @@ CSAControls::ProcessLook(int16 stickX, int16 stickY, bool useMouse, float fov, f
 	float mouseY = useMouse ? pad->GetMouseY() : 0.0f;
 	if (mouseX != 0.0f || mouseY != 0.0f) {
 		// same speed as in Process_FollowPedWithMouse
+#ifdef PAD_SETTINGS
+		if (CPadSettings::ms_bAimSensMouse) {
+			mouseX *= 1.0f - (1.0f - CPadSettings::ms_fAimSens) * ms_fAim;
+			mouseY *= 1.0f - (1.0f - CPadSettings::ms_fAimSens) * ms_fAim;
+		}
+#endif
 		ms_fMouseYawLeft += -2.5f * mouseX * TheCamera.m_fMouseAccelHorzntl * fov / 80.0f;
 		ms_fMousePitchLeft += 4.0f * mouseY * TheCamera.m_fMouseAccelVertical * fov / 80.0f;
 	}

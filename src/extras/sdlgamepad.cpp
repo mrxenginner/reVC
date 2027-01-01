@@ -224,6 +224,30 @@ CSdlGamepad::GetName(int32 player)
 	return name ? name : "Controller";
 }
 
+int32
+CSdlGamepad::GetMaker(int32 player)
+{
+	if (player < 0 || player >= numGamepads)
+		return MAKER_UNKNOWN;
+
+	switch (SDL_GetGamepadType(aGamepads[player])) {
+	case SDL_GAMEPAD_TYPE_XBOX360:
+	case SDL_GAMEPAD_TYPE_XBOXONE:
+		return MAKER_XBOX;
+	case SDL_GAMEPAD_TYPE_PS3:
+	case SDL_GAMEPAD_TYPE_PS4:
+	case SDL_GAMEPAD_TYPE_PS5:
+		return MAKER_PLAYSTATION;
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+	case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+		return MAKER_NINTENDO;
+	default:
+		return MAKER_UNKNOWN;
+	}
+}
+
 void
 CSdlGamepad::SetPreferred(const char *name)
 {

@@ -6,6 +6,7 @@
 #include "platform.h"
 #include "skeleton.h"
 #include "extrasettings.h"
+#include "padsettings.h"
 #include "Camera.h"
 #include "ControllerConfig.h"
 #include "CutsceneMgr.h"
@@ -48,6 +49,10 @@ CExtraSettings::SettingsLoaded(void)
 bool
 CExtraSettings::GetDefault(const void *setting, float &value)
 {
+#ifdef PAD_SETTINGS
+	if (CPadSettings::GetDefault(setting, value))
+		return true;
+#endif
 	if (setting == &ms_nFrameRateCap || setting == &ms_nButtonIcons)
 		value = 0.0f;
 	else if (setting == &ms_nTextureFiltering)

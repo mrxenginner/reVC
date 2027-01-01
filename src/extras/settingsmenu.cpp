@@ -9,6 +9,8 @@
 #include "Frontend.h"
 #include "settingsmenu.h"
 #include "extrasettings.h"
+#include "padsettings.h"
+#include "padtester.h"
 #include "displayoptions.h"
 #include "Font.h"
 #include "Text.h"
@@ -110,6 +112,43 @@ static SettingsText aTexts[] = {
 	{ "FEC_FOV", "FIELD OF VIEW" },
 	{ "FEC_SHK", "CAMERA SHAKE" },
 	{ "FED_FLR", "LENS FLARE" },
+#ifdef PAD_SETTINGS
+	{ "FPD_SET", "CONTROLLER SETUP" },
+	{ "FPD_LAY", "BUTTON LAYOUT" },
+	{ "FPD_STK", "STICKS" },
+	{ "FPD_LOK", "LOOKING AND AIMING" },
+	{ "FPD_TRG", "TRIGGERS AND VIBRATION" },
+	{ "FPD_TST", "TEST STICKS AND TRIGGERS" },
+	{ "FPD_TSH", "TEST" },
+	{ "FPD_RST", "RESET CONTROLLER SETTINGS" },
+	{ "FPD_RSH", "RESET" },
+	{ "FPD_RSQ", "Set sticks, looking, triggers, vibration and button prompts back to their defaults? Everything else stays." },
+	{ "FPD_LOU", "LEFT STICK FULL RANGE" },
+	{ "FPD_ROU", "RIGHT STICK FULL RANGE" },
+	{ "FPD_LCU", "LEFT STICK CURVE" },
+	{ "FPD_RCU", "RIGHT STICK CURVE" },
+	{ "FPD_CU0", "LINEAR" },
+	{ "FPD_CU1", "PRECISION" },
+	{ "FPD_CU2", "AGGRESSIVE" },
+	{ "FPD_SHP", "DEAD ZONE SHAPE" },
+	{ "FPD_SH0", "SCALED RADIAL" },
+	{ "FPD_SH1", "AXIAL" },
+	{ "FPD_SH2", "HYBRID" },
+	{ "FPD_SWP", "SWAP STICKS" },
+	{ "FPD_ASN", "SPEED WHILE AIMING" },
+	{ "FPD_ASM", "AIMING SPEED FOR MOUSE TOO" },
+	{ "FPD_IFL", "INVERT FLIGHT AND BOAT PITCH" },
+	{ "FPD_TDZ", "TRIGGER DEAD ZONE" },
+	{ "FPD_TMX", "TRIGGER FULL AT" },
+	{ "FPD_TDG", "ON/OFF TRIGGERS ON FOOT" },
+	{ "FPD_TPT", "ON/OFF POINT" },
+	{ "FPD_VST", "VIBRATION STRENGTH" },
+	{ "FPD_PRM", "BUTTON PROMPTS" },
+	{ "FPD_PR0", "AUTO" },
+	{ "FPD_PR1", "XBOX" },
+	{ "FPD_PR2", "PLAYSTATION" },
+	{ "FPD_PR3", "NINTENDO" },
+#endif
 	{ "FEC_LDZ", "LEFT STICK DEAD ZONE" },
 	{ "FEC_RDZ", "RIGHT STICK DEAD ZONE" },
 	{ "FEC_LSX", "CONTROLLER LOOK SPEED, SIDEWAYS" },
@@ -352,6 +391,31 @@ static const SettingsDescription aDescriptions[] = {
 	{ "FEC_ILX", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Swaps left and right when you look with a controller." },
 	{ "FET_MST", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Steers cars with the mouse. Only for Standard controls." },
 #ifdef EXTRA_SETTINGS
+#ifdef PAD_SETTINGS
+	{ "FPD_SET", SETTING_NOTAG, 0, 0, 0, "Sticks, triggers, vibration, button layout, and a test screen." },
+	{ "FPD_LAY", SETTING_NOTAG, 0, 0, 0, "Setup 1 to 5, and the picture of the controller." },
+	{ "FPD_STK", SETTING_NOTAG, 0, 0, 0, "Dead zones, range and curves of both sticks." },
+	{ "FPD_LOK", SETTING_NOTAG, 0, 0, 0, "Look and aiming speed, and inverted directions." },
+	{ "FPD_TRG", SETTING_NOTAG, 0, 0, 0, "Where the triggers start and end, vibration and button prompts." },
+	{ "FPD_TST", SETTING_NOTAG, 0, 0, 0, "Shows what the controller does, to find drift and worn sticks." },
+	{ "FPD_RST", SETTING_NOTAG, 0, 0, 0, "Asks first. Keeps your setup, key bindings, video and audio." },
+	{ "FPD_LOU", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Where the left stick counts as all the way out. Lower it if yours is worn." },
+	{ "FPD_ROU", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Where the right stick counts as all the way out. Lower it if yours is worn." },
+	{ "FPD_LCU", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Precision: finer near the middle. Aggressive: fast sooner." },
+	{ "FPD_RCU", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Precision: finer near the middle. Aggressive: fast sooner." },
+	{ "FPD_SHP", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Radial: round and smooth. Axial: every axis alone. Hybrid: easier straights." },
+	{ "FPD_SWP", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Move and steer with the right stick, look with the left. Not in menus." },
+	{ "FPD_ASN", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How fast the view turns while you hold the target button." },
+	{ "FPD_ASM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Uses the speed above for the mouse too." },
+	{ "FPD_IFL", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Swaps up and down of the left stick in aircraft and boats." },
+	{ "FPD_TDZ", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the triggers have to move before they do something." },
+	{ "FPD_TMX", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Where the triggers count as pressed all the way." },
+	{ "FPD_TDG", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Makes them switches on foot, for a clear point to fire and aim." },
+	{ "FPD_TPT", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Where they switch, if the setting above is on." },
+	{ "FEC_VIB", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "Lets the controller shake." },
+	{ "FPD_VST", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How strong it shakes. Change it to feel it." },
+	{ "FPD_PRM", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "The buttons in menus and help texts. Auto uses those of your controller." },
+#endif
 	{ "FEC_LDZ", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the left stick has to move before it does something." },
 	{ "FEC_RDZ", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How far the right stick has to move before it does something." },
 	{ "FEC_LSX", SETTING_LIVE, COST_NONE, COST_NONE, COST_NONE, "How fast a controller turns the view left and right." },
@@ -400,15 +464,50 @@ GetTabIndex(int32 screen)
 	return -1;
 }
 
+// Their settings belong to Revert and Reset of the tab. Those only look at CFO entries here.
+struct SettingsSubPage
+{
+	int32 screen;
+	int32 tab;
+};
+
+static const SettingsSubPage aSubPages[] = {
+#ifdef HDR_OUTPUT
+	{ MENUPAGE_HDR_SETTINGS, MENUPAGE_DISPLAY_SETTINGS },
+#endif
+#ifdef PAD_SETTINGS
+	{ MENUPAGE_PAD_STICKS, MENUPAGE_CONTROLLER_PC },
+	{ MENUPAGE_PAD_LOOK, MENUPAGE_CONTROLLER_PC },
+	{ MENUPAGE_PAD_TRIGGERS, MENUPAGE_CONTROLLER_PC },
+#endif
+	{ MENUPAGE_NONE, MENUPAGE_NONE } // so it's never empty
+};
+#define NUM_SUBPAGES ((int32)ARRAY_SIZE(aSubPages) - 1)
+
+static bool
+HasSubPageSettings(int32 screen)
+{
+	for (int32 i = 0; i < NUM_SUBPAGES; i++) {
+		if (aSubPages[i].screen == screen)
+			return true;
+	}
+	return false;
+}
+
 // Pages that are opened from a tab, so they belong to the same visit to the settings
 static bool
 IsSubPage(int32 screen)
 {
+	if (HasSubPageSettings(screen))
+		return true;
+
 	switch (screen) {
 	case MENUPAGE_KEYBOARD_CONTROLS:
 	case MENUPAGE_MOUSE_CONTROLS:
-#ifdef HDR_OUTPUT
-	case MENUPAGE_HDR_SETTINGS:
+#ifdef PAD_SETTINGS
+	case MENUPAGE_PAD_SETUP:
+	case MENUPAGE_PAD_TEST:
+	case MENUPAGE_PAD_RESET:
 #endif
 #ifdef GAMEPAD_MENU
 	case MENUPAGE_CONTROLLER_SETTINGS:
@@ -776,9 +875,7 @@ struct ControlsState
 
 static float aSavedValues[NUM_TABS][NUM_MENUROWS];
 static VideoState savedVideoState;
-#ifdef HDR_OUTPUT
-static float aSavedHDRValues[NUM_MENUROWS];
-#endif
+static float aSavedSubPageValues[NUM_SUBPAGES + 1][NUM_MENUROWS];
 static ControlsState savedControls;
 
 static void
@@ -789,10 +886,10 @@ SaveValuesForRevert(void)
 			GetValue(GetEntry(aTabs[tab].screen, i), aSavedValues[tab][i]);
 	}
 	savedVideoState = GetVideoState();
-#ifdef HDR_OUTPUT
-	for (int32 i = 0; i < NUM_MENUROWS; i++)
-		GetValue(GetEntry(MENUPAGE_HDR_SETTINGS, i), aSavedHDRValues[i]);
-#endif
+	for (int32 i = 0; i < NUM_SUBPAGES; i++) {
+		for (int32 j = 0; j < NUM_MENUROWS; j++)
+			GetValue(GetEntry(aSubPages[i].screen, j), aSavedSubPageValues[i][j]);
+	}
 
 	for (int32 i = 0; i < MAX_CONTROLLERACTIONS; i++) {
 		for (int32 j = 0; j < MAX_CONTROLLERTYPES; j++)
@@ -978,6 +1075,10 @@ CSettingsMenu::ScreenChanged(int32 oldScreen, int32 newScreen)
 {
 	if (IsTab(newScreen) && !IsTab(oldScreen) && !IsSubPage(oldScreen))
 		SaveValuesForRevert();
+#ifdef PAD_SETTINGS
+	if (newScreen == MENUPAGE_PAD_TEST)
+		CPadTester::Open();
+#endif
 }
 
 bool
@@ -1127,12 +1228,12 @@ CSettingsMenu::Revert(void)
 	}
 	if (aTabs[tab].screen == MENUPAGE_CONTROLLER_PC)
 		RevertControls();
-#ifdef HDR_OUTPUT
-	if (aTabs[tab].screen == MENUPAGE_DISPLAY_SETTINGS) {
-		for (int32 i = 0; i < NUM_MENUROWS; i++)
-			SetValue(GetEntry(MENUPAGE_HDR_SETTINGS, i), aSavedHDRValues[i]);
+	for (int32 i = 0; i < NUM_SUBPAGES; i++) {
+		if (aSubPages[i].tab != aTabs[tab].screen)
+			continue;
+		for (int32 j = 0; j < NUM_MENUROWS; j++)
+			SetValue(GetEntry(aSubPages[i].screen, j), aSavedSubPageValues[i][j]);
 	}
-#endif
 
 	// The old mode is known to work, so there's no need to ask
 	if (videoState != GetVideoState() && CanChangeVideo())
@@ -1142,22 +1243,44 @@ CSettingsMenu::Revert(void)
 	FrontEndMenuManager.SetHelperText(3);
 }
 
-#ifdef HDR_OUTPUT
 static void
-ResetHDRValues(void)
+ResetSubPages(int32 tab)
 {
-	for (int32 i = 0; i < NUM_MENUROWS; i++) {
-		float value;
-		if (GetDefault(GetEntry(MENUPAGE_HDR_SETTINGS, i), value))
-			SetValue(GetEntry(MENUPAGE_HDR_SETTINGS, i), value);
+	for (int32 i = 0; i < NUM_SUBPAGES; i++) {
+		if (aSubPages[i].tab != tab)
+			continue;
+		for (int32 j = 0; j < NUM_MENUROWS; j++) {
+			float value;
+			if (GetDefault(GetEntry(aSubPages[i].screen, j), value))
+				SetValue(GetEntry(aSubPages[i].screen, j), value);
+		}
 	}
 }
 
+#ifdef HDR_OUTPUT
 void
 CSettingsMenu::ResetPage(void)
 {
-	ResetHDRValues();
+	ResetSubPages(MENUPAGE_DISPLAY_SETTINGS);
 	FrontEndMenuManager.SaveSettings();
+}
+#endif
+
+#ifdef PAD_SETTINGS
+// Keeps the setup, the controller itself and the key bindings
+void
+CSettingsMenu::ResetPad(int8 action)
+{
+	if (action != FEOPTION_ACTION_SELECT)
+		return;
+
+	ResetSubPages(MENUPAGE_CONTROLLER_PC);
+#ifdef GAMEPAD_MENU
+	FrontEndMenuManager.m_PrefsUseVibration = false;
+#endif
+	FrontEndMenuManager.SaveSettings();
+	FrontEndMenuManager.SwitchToNewScreen(MENUPAGE_PAD_SETUP);
+	FrontEndMenuManager.SetHelperText(2);
 }
 #endif
 
@@ -1172,6 +1295,7 @@ CSettingsMenu::Reset(void)
 			if (GetDefault(GetEntry(screen, i), value))
 				SetValue(GetEntry(screen, i), value);
 		}
+		ResetSubPages(screen);
 	}
 #endif
 	if (!IsTab(screen) || screen == MENUPAGE_CONTROLLER_PC || screen == MENUPAGE_SOUND_SETTINGS)
@@ -1200,10 +1324,7 @@ CSettingsMenu::Reset(void)
 		}
 #endif
 	}
-#ifdef HDR_OUTPUT
-	if (screen == MENUPAGE_DISPLAY_SETTINGS)
-		ResetHDRValues();
-#endif
+	ResetSubPages(screen);
 #ifdef PED_CAR_DENSITY_SLIDERS
 	if (screen == MENUPAGE_GRAPHICS_SETTINGS) {
 		CIniFile::PedNumberMultiplier = CIniFile::CarNumberMultiplier = 0.6f;
@@ -1523,9 +1644,9 @@ void
 CSettingsMenu::DrawDescription(void)
 {
 	int32 screen = FrontEndMenuManager.m_nCurrScreen;
-	if (!IsTab(screen) && screen != MENUPAGE_MOUSE_CONTROLS
-#ifdef HDR_OUTPUT
-		&& screen != MENUPAGE_HDR_SETTINGS
+	if (!IsTab(screen) && screen != MENUPAGE_MOUSE_CONTROLS && !HasSubPageSettings(screen)
+#ifdef PAD_SETTINGS
+		&& screen != MENUPAGE_PAD_SETUP
 #endif
 		)
 		return;

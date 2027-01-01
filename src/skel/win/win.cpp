@@ -3087,6 +3087,9 @@ HRESULT CapturePad(RwInt32 padID)
 		
 		CPad *pad = CPad::GetPad(bs.padID);
 
+#ifdef PAD_SETTINGS
+		pad->ApplySticks(leftStickPos.x, leftStickPos.y, rightStickPos.x, rightStickPos.y);
+#else
 		if ( Abs(leftStickPos.x)  > ControlsManager.m_lStickDeadzone )
 			pad->PCTempJoyState.LeftStickX	= (int32)(leftStickPos.x  * 128.0f);
 		
@@ -3098,6 +3101,7 @@ HRESULT CapturePad(RwInt32 padID)
 
 		if ( Abs(rightStickPos.y) > ControlsManager.m_rStickDeadzone )
 			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f);
+#endif
 	}
 	
 	return S_OK;
