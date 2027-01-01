@@ -1027,11 +1027,24 @@ CCamera::CamControl(void)
 
 			ReqMode = CCam::MODE_FOLLOWPED;
 
+#ifdef GTAIV_PAD_SETUP
+			// First person weapons are aimed with the right stick in that setup, so it can't be used for looking around too.
+			// That would disable the controls, and with them the target button. After aiming it has to be let go first.
+			static bool bRightStickWasAiming = false;
+			if(CPad::GetPad(0)->IsUsingGTAIVSetup() && Using1stPersonWeaponMode())
+				bRightStickWasAiming = true;
+			else if(!CPad::GetPad(0)->LookAroundLeftRight() && !CPad::GetPad(0)->LookAroundUpDown())
+				bRightStickWasAiming = false;
+#endif
+
 			// Check 1st person mode
 			if((m_bLookingAtPlayer || m_bEnable1rstPersonCamCntrlsScript) && pTargetEntity->IsPed() &&
 			   (!m_WideScreenOn || m_bEnable1rstPersonCamCntrlsScript) && !Cams[0].Using3rdPersonMouseCam()
 #ifdef FREE_CAM
 			   && (!CCamera::bFreeCam || m_bEnable1rstPersonCamCntrlsScript)
+#endif
+#ifdef GTAIV_PAD_SETUP
+			   && !bRightStickWasAiming
 #endif
 			   ){
 				// See if we want to enter first person mode
